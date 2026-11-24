@@ -39,7 +39,7 @@ applying the template blindly.
 | --- | --- |
 | `WORKFLOW_IMPLEMENTATION` | `configured` |
 | `CALENDAR_IMPLEMENTATION` | `team2` |
-| `STORAGE_IMPLEMENTATION` | `team3` |
+| `STORAGE_IMPLEMENTATION` | `team3` for Dropbox or `team6` for S3; see [STORAGE.md](STORAGE.md) |
 | `ISSUE_TRACKER_IMPLEMENTATION` | `team4-trello` |
 | `DROPBOX_APP_KEY` | Dedicated test app, coordinate with Nicolas (#82) |
 | `DROPBOX_APP_SECRET` | External secret from the test app owner |
@@ -156,14 +156,15 @@ identifiers are intentionally absent where no retained evidence exists.
 | Direct provider verification | PASS — composed-run Calendar title/time, exact Dropbox filename/content and Trello card independently verified |
 | Test-record cleanup | PASS — all three composed-run records deleted; absence confirmed through direct APIs and UI |
 | Controlled step-aware failure | PASS — automated verification and local offline-container storage-failure exercise; see 2026-11-18 check below |
-| Genuine configuration-only implementation swap | EVIDENCE LIMIT — no compatible second storage package was available; see DESIGN.md |
+| Genuine configuration-only implementation swap | EVIDENCE LIMIT — Team 6 v0.2.0 is installed and tested locally, but the same-image hosted S3 swap has not been retained; see STORAGE.md |
 | Architecture and request trace | [DESIGN.md](DESIGN.md#hw3-deployment-and-request-trace-85) |
 | External-team design review and substantive responses | PASS — Faisal from Team 6 identified three substantive concerns; the implemented response is retained in DESIGN.md |
 
-A second compatible real implementation must be packaged, pinned and selectable
-before the swap exercise can run. Preserve the same image digest across the
-before/after configuration-only demonstration. Do not report the controlled
-fake or a changed-code deployment as satisfying that requirement.
+Team 6 v0.2.0 is now packaged, pinned, and selectable. Preserve the same image
+digest across the before/after configuration-only demonstration, run both real
+providers, and retain both sanitized reports before marking the swap complete.
+Do not report controlled tests or a changed-code deployment as satisfying that
+requirement.
 
 ## Hosted evidence and deployment provenance (2026-11-18)
 
@@ -272,5 +273,17 @@ three-provider verification and cleanup are recorded above.
 | Retry and duplicate-work safety | PASS — automated verification | No automatic write retry/rollback; repeated-run and uncertain-write tests document reconciliation requirements |
 | Locked build, deployment configuration, and controlled container path | PASS — automated verification | Locked checks, Blueprint validation, container build/check and offline workflow failure exercise |
 | Hosted composed happy path with direct confirmation in all three providers | PASS — hosted verification | Sanitized HTTP 201 report, direct provider checks and confirmed cleanup linked above |
-| Genuine configuration-only swap between two real implementations | EVIDENCE LIMIT | Team 1 and Team 6 releases were not compatible installable alternatives |
+| Genuine configuration-only swap between two real implementations | EVIDENCE LIMIT | Team 6 v0.2.0 is an installed compatible alternative; real S3 and same-image hosted swap evidence remain unretained |
 | External-team integration-design review | PASS | Faisal from Team 6 identified ordering, validation, and conflict-semantics issues; the response is recorded in DESIGN.md |
+
+## Local Team 6 integration update (not deployed)
+
+The service pins Team 6 v0.2.0 and selects it with
+`STORAGE_IMPLEMENTATION=team6` through the same shared contract used by Team 3.
+Controlled integration tests cover package construction, exact bytes, conflict
+handling, nullable IDs, sanitized failures, and workflow partial progress. This
+changes package availability, not the retained hosted evidence above: no Render
+configuration or deployed image was changed, and real S3 verification plus the
+same-image hosted swap remain evidence limits. Follow the
+[storage swap procedure](STORAGE.md#configuration-only-hosted-swap) before
+changing those statuses.
