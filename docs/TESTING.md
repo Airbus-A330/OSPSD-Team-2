@@ -1,5 +1,26 @@
 # Testing Strategy
 
+## Exact-action approval foundation (#97)
+
+`tests/test_approvals.py` uses isolated real SQLite files. It tests all action
+fields changing after approval, replacement invalidation, owner isolation,
+expiration, replay, cancellation, restart before/after dispatch, uncertain
+outcomes, duplicate finalization, and two workers competing for one approval.
+`tests/test_approval_api.py` adds HTTP/SQLite checks for injected credential
+verification, owner isolation, connection revocation, exact stored dispatch,
+unapproved requests and direct-route bypass attempts making zero dispatcher
+calls, uncertain results, injected text, and cancellation before proposal creation.
+`tests/test_execution_controls.py` exercises persistent step/token/cost/retry
+budgets, exact boundaries, invalid charges, concurrent reservations, restart and
+clock rollback after exhaustion. Its HTTP tests use `KickoffActions` and the real
+`ProjectKickoffWorkflow` with controlled providers. They verify Storage → Issue →
+Calendar, per-step durable references, and cancellation/deadline/revocation after
+Storage preventing later provider calls without erasing the Storage result.
+These prove the isolated approval API with controlled dependencies, not real-user
+authentication or enforcement by the unchanged legacy API. No external model,
+provider, user credentials, or deployment is exercised. See the #97 foundation
+section in [DESIGN.md](DESIGN.md) for mandatory integration still pending.
+
 ## Web interface (#94)
 
 `interface/tests/` is a dedicated credential-free suite. `make interface-test`

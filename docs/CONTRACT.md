@@ -24,6 +24,55 @@ Provider-specific data must be translated into the service's public models befor
 
 ---
 
+## Approval-only API composition (#97, integration pending)
+
+`app.approval_api.create_approval_app(store, identity, actions)` is an isolated
+API factory, not the default Calendar entrypoint or a deployed authenticated
+service. It requires a credential-verification callback and a trusted API-owned
+registry/dispatcher; there is no fallback identity or provider. Actor identity is
+never accepted in request JSON. All endpoints verify identity on each request.
+
+| Method | Route | Request / result |
+| --- | --- | --- |
+| POST | `/proposals` | `{run_id, action}`; 201 returns stored proposal ID, digest, snapshot and state |
+| GET | `/proposals/{id}` | Owner-scoped stored proposal and outcome |
+| POST | `/proposals/{id}/approve` | `{digest}`; explicit consent, never conversational text |
+| POST | `/proposals/{id}/execute` | No action/owner arguments; executes the stored approved action once |
+| POST | `/runs/{id}/cancel` | Persists cancellation; reports `previous_effects_undone: false` |
+
+An action contains exactly `tool`, `method` (POST/PUT/PATCH/DELETE), `target`,
+`connection_id` and `changes`. Its registry must validate tool-specific schemas,
+route/method combinations, destinations and connection authorization. The API
+rechecks permission at dispatch. Approval expires 900 seconds after proposal
+creation, using server time. Replacing an unclaimed proposal invalidates its
+previous approval. Cancellation prevents later proposals using that owner/run ID.
+Claiming commits uncertainty before dispatch; completed/interrupted claims cannot
+be retried automatically. Results distinguish succeeded, failed and uncertain and
+retain sanitized references supplied by the trusted execution worker.
+
+Missing/invalid verified identity returns 401; denied action/connection 403;
+another owner's or absent proposal 404; expired/replayed/cancelled/superseded
+approval 409; malformed input 422. An exception after dispatch returns sanitized
+502 and retains uncertain outcome. Explicit worker-reported partial/uncertain
+outcomes return the stored state, not fabricated success. Status also includes
+`progress` (durable confirmed step references) and `budget` (server-owned limits,
+deadline, counters and halt reason; null before execution). A checkpoint stop
+returns 409, records its reason, preserves progress and does not replay writes.
+`KickoffActions` is the concrete supported kickoff registry/dispatcher; it uses
+existing workflow validation and injected per-user permission/workflow composition.
+No default per-user resolver is supplied.
+
+Claims initialize a durable execution budget (32 steps, 30 seconds, 20,000 tokens,
+1,000,000 micro-USD, zero retries by default). Configuration may tighten/change
+these limits in server code; request JSON cannot set them. Limits are checked
+between operations, not by interrupting in-flight requests. Reported model usage
+must still be connected by the trusted agent integration; costs here are not
+verified billing. Underlying SDK timeouts/retries require provider configuration.
+
+Legacy Calendar and
+workflow mutation routes are absent from this factory. The existing default API
+is unchanged and must not be reachable as a production approval bypass.
+
 ## HTTP API
 
 ### Retrieve Event

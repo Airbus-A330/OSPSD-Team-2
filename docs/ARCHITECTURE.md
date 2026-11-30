@@ -59,6 +59,19 @@ Provider SDK objects should not become public API objects.
 
 ---
 
+## Approval execution boundary (#97, integration pending)
+
+`app.approval_api` composes an isolated approval-only API. It requires verified
+identity and an API-owned dispatcher; it does not expose legacy write routes.
+`app.approvals` owns transactional SQLite approval claims, cancellation, progress
+and budgets. `app.kickoff_execution.KickoffActions` validates the exact kickoff
+request, resolves an injected per-user workflow, and passes the API's checks and
+progress sink into the existing `ProjectKickoffWorkflow`. Provider boundaries and
+SDK translation remain unchanged. The default legacy API is not switched to this
+composition yet; real identity/provider resolution, agent integration and safe
+production routing remain launch gates. See [DESIGN.md](DESIGN.md) for execution
+semantics and [HW3_MS2_TRACKER.md](HW3_MS2_TRACKER.md) for acceptance status.
+
 ## Responsibilities
 
 ### HTTP Layer

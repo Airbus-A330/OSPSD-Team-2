@@ -18,6 +18,76 @@ The product is intentionally narrower than a general assistant. The canonical
 scenario definitions, launch measures, and non-goals are in the
 [product brief](HW3_MS2_PRODUCT_BRIEF.md).
 
+## HW3 Milestone 2: approval-store foundation (#97, integration pending)
+
+`app.approvals.ApprovalStore` adds an exact-action approval ledger alongside,
+not instead of, #95's conversation/run store. Pass a database path on a durable
+volume; SQLite transactions serialize proposal replacement and approval claims
+across workers. There is no new dependency and no provider implementation here.
+
+The immutable stored snapshot covers tool, HTTP method, target, provider
+connection reference, and exact changes. The API supplies verified owner identity
+separately. Creating a replacement proposal supersedes prior unclaimed proposals
+for the same owner/run, including already-approved ones. Approval checks the
+presented digest, owner, current status, and expiration. Dispatch consumes that
+approval atomically and commits `uncertain` **before** a provider call. A restart
+never reclaims that record or automatically repeats a mutation. Only an execution
+worker records sanitized confirmed/failed/uncertain outcomes. A lost response is
+not a confirmed failure, and no rollback or exactly-once provider effect is claimed.
+
+Cancellation stops unclaimed proposals without erasing in-flight/completed
+outcomes. It does not interrupt a network call or undo its effects. Cancellation before a proposal exists is persisted in a separate owner/run
+cancellation table so a future proposal cannot revive it after restart. The
+agent must also stop its own model/read loop when a run is cancelled. Interrupted dispatch remains uncertain until an
+explicit provider reconciliation confirms its outcome; automatic retries are not
+implemented.
+
+`app.approval_api.create_approval_app` provides a separate approval-only HTTP
+composition. It requires injected credential verification and an API-owned action
+registry/provider dispatcher; neither has a permissive default. Identity is
+checked on every request, permission is checked at proposal/approval/dispatch,
+and the dispatcher receives the stored action rather than an execution request
+body. It exposes no legacy mutation routes. Confirmed and uncertain outcomes
+remain distinct, and exceptions after dispatch are recorded as uncertain without
+returning raw provider diagnostics. HTTP tests exercise this application over real
+SQLite with controlled identity/dispatch implementations.
+
+**Not a deployed security boundary yet:** the existing legacy HTTP write routes do not
+call this ledger. Routing production to the approval-only API and supplying #96's
+real identity/provider dispatcher remain required; do not expose both applications
+in a way that bypasses the approval boundary. The factory itself does not implement real authentication or store provider
+credentials. `KickoffActions` validates the sole supported `project_kickoff`
+tool, POST route and complete existing `ProjectKickoffRequest` schema. It requires
+injected per-user permission and context-managed workflow resolution; no shared
+provider fallback exists. The API's checkpoint revalidates request identity,
+connection permission, durable cancellation and execution budgets before dispatch
+and before each of the three workflow mutations. Confirmed step references are
+persisted before the next provider operation, so stopping after Storage does not
+lose its result or start Issue Tracker/Calendar.
+
+Execution claims atomically create a persisted budget: defaults are 32 dispatch
+steps, 30 seconds, 20,000 tokens, 1,000,000 micro-USD and zero retries. These are
+server configuration, not model-request fields. Checkpoints reserve dispatches;
+trusted model integration may charge reported usage with `steps=0`. Counters and
+halt reasons survive restart, including a backwards wall-clock adjustment after
+exhaustion. Status includes budget counters/limits, confirmed progress and final
+outcome. These counters are accounting inputs, not verified billing evidence.
+The agent model loop still needs to charge its usage through this boundary.
+
+Elapsed limits stop the next call; they do not interrupt an already-started
+network request or undo writes. Provider/model timeout configuration must bound
+in-flight calls as part of the real integration. No automatic application replay
+is introduced; underlying SDK retry settings remain the provider owner's
+responsibility.
+Before dispatch, the #96 API boundary must derive identity from validated
+credentials, validate the exact operation/arguments, recheck the provider
+connection, then claim approval immediately before executing the stored action.
+Do not expose these store methods directly as unauthenticated HTTP endpoints or
+accept owner IDs/model output as authorization. #95 must persist conversation/run
+ownership and cancellation, and the interface must send explicit exact approval.
+Legacy write-route bypass protection and authenticated HTTP integration remain
+required before #97 or the product can be marked complete.
+
 ## 2. Users and key scenarios
 
 The pilot user is a student software-team lead who controls the three provider
