@@ -72,6 +72,8 @@ class ApprovalStore:
     def __init__(self, path: Path) -> None:
         self.path = path
         path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch(mode=0o600, exist_ok=True)
+        path.chmod(0o600)
         with self._transaction() as db:
             db.execute("""
                 CREATE TABLE IF NOT EXISTS exact_approvals (
@@ -365,10 +367,12 @@ class ApprovalStore:
             raise ApprovalRejected("Proposal unavailable or not authorized")
         return {
             "id": row["id"],
+            "owner": row["owner"],
             "run_id": row["run_id"],
             "digest": row["digest"],
             "action": json.loads(row["snapshot"]),
             "state": row["state"],
+            "expires": row["expires"],
             "outcome": json.loads(row["outcome"]) if row["outcome"] else None,
             "progress": json.loads(row["progress"]) if row["progress"] else {},
             "budget": {

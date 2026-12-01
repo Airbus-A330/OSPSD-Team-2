@@ -10,11 +10,15 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev --no-editable
 
 FROM python:3.12-slim-bookworm@sha256:935c3c5b12357a7e10caa9c1e6ca5692344d97cf229832ef584be2cec9fc03df AS runtime
-# Writable ephemeral cache; no volume or persistent disk is required.
+# Ephemeral credential cache only. Authoritative DBs require configured durable storage.
 RUN groupadd --gid 10001 calendar && useradd --uid 10001 --gid calendar --no-create-home calendar && mkdir -p /var/data && chown calendar:calendar /var/data
 WORKDIR /app
 COPY --from=dependencies /app/.venv /app/.venv
 COPY app/ /app/app/
+COPY agent_service/*.py /app/agent_service/
+COPY interface/*.py /app/interface/
+COPY interface/templates/ /app/interface/templates/
+COPY interface/static/ /app/interface/static/
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PORT=10000 GOOGLE_CALENDAR_NONINTERACTIVE=1
 USER 10001:10001
 EXPOSE 10000

@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.errors import PermissionDeniedError, ProviderFailureError, ServiceError
 from app.events import create_event
-from app.main import app, get_event_provider
+from tests.domain_app import app, get_event_provider
 from app.models import CreateEventRequest, Event, EventPatch, EventReplacement
 
 

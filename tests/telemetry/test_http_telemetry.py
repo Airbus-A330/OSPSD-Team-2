@@ -18,7 +18,7 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import SpanKind, StatusCode
 
-from app.main import app
+from tests.domain_app import app
 from app.event_cache import EventCache
 from app.telemetry.http import CalendarTelemetryMiddleware, operation_for, outcome_for
 from app.telemetry.runtime import Telemetry, provider_span, telemetry_lifespan

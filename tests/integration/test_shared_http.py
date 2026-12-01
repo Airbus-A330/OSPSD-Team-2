@@ -15,7 +15,7 @@ from calendar_contract.conformance import CREATE
 from fastapi.testclient import TestClient
 
 from app.composition import get_calendar_service, get_event_provider
-from app.main import create_app
+from tests.domain_app import create_app
 from app.models import CreateEventRequest, EventReplacement
 
 

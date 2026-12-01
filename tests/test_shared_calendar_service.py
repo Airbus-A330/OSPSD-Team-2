@@ -20,7 +20,7 @@ from app.calendar_service import CalendarServiceAdapter
 from app.composition import get_calendar_service
 from app.errors import ProviderFailureError
 from app.google_calendar import GoogleCalendarProvider
-from app.main import create_app
+from tests.domain_app import create_app
 from app.models import CreateEventRequest, EventReplacement
 from app.providers import EventProvider
 

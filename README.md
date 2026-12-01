@@ -8,6 +8,28 @@ The repository is designed so that another developer can clone it, install depen
 
 ---
 
+## Milestone 2 write-safety migration (#97)
+
+The default `app.main:app` and `app.hosting:app` now reject legacy POST/PUT/PATCH/
+DELETE requests with **403 before provider setup**, even with the legacy service
+key. This intentional security change closes the old approval bypass. Existing
+manual write examples and smoke scripts are historical domain workflows, not a
+way around this guard; do not deploy this branch expecting those writes to work.
+
+Authenticated writes require an approval API composed with real identity and
+per-user workflow resolution, mounted by `create_app(approved_execution)` or
+`create_hosted_app(approved_execution)` at `/approved`. The unconfigured defaults
+fail closed; they do not invent an authenticated user or use shared credentials.
+See [the contract](docs/CONTRACT.md#approval-only-api-composition-97-integration-pending)
+and [acceptance status](docs/HW3_MS2_TRACKER.md). Actual agent/UI adapters are exercised through controlled HTTP integration.
+Real auth/per-user session/connection composition and live verification remain
+pending. The default agent HTTP application also denies business routes until
+verified identity and an owner-bound service factory are supplied; model keys
+alone are not authentication. API/agent SQLite files require configured durable
+storage, not an ephemeral container directory. The image now includes agent/UI
+source, but role-specific deployment/health checks and live image verification
+remain release work. No deployment is claimed.
+
 ## HW3 Milestone 2 planning
 
 See the [Kickoff Handoff product brief](docs/HW3_MS2_PRODUCT_BRIEF.md),
@@ -30,7 +52,7 @@ Each operation is implemented through the shared provider-independent `EventProv
 
 Telemetry configuration, the golden-signals dashboard, and deployed verification
 are documented in [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md).
-HW3 issue #82 adds a configuration-selected Team 3 Cloud Storage package.
+HW3 storage supports configuration-selected Team 3 Dropbox and Team 6 S3 packages.
 [Storage integration](docs/STORAGE.md) documents tagged dependencies, external
 credentials, workflow handoff, error/retry behavior, and completed live-provider
 verification.
@@ -40,8 +62,9 @@ retains step-aware failure/progress information without retrying writes.
 distinguishes real construction from explicit synthetic failure verification;
 the [Issue Tracker handoff](docs/ISSUE_TRACKER_HANDOFF.md) documents the tagged
 Team 4 package, configuration, automated integration coverage, and direct Trello
-provider verification. No compatible second storage implementation was available
-for the assignment's configuration-only package-swap demonstration.
+provider verification. Team 6 `v0.2.0` is now installed as a second storage
+implementation; the hosted configuration-only swap is still pending. See
+[the swap procedure](docs/STORAGE.md#configuration-only-hosted-swap).
 The [operator quick reference](docs/OPERATIONS.md) identifies the running
 resources, health, release, telemetry, recovery path, costs, and blast radius.
 
@@ -209,8 +232,8 @@ uv run --locked ruff format --check .
 uv run --locked ruff check .
 uv run --locked mypy .
 uv run --locked python -m pytest
-uv run --locked python -m compileall app
-uv run --locked python -c "import app.main"
+uv run --locked python -m compileall app agent_service
+uv run --locked python -c "import app.main, agent_service.main"
 ```
 
 These automated checks use controlled dependencies and do not require Google credentials or live Google Calendar access.
@@ -236,6 +259,25 @@ FastAPI Swagger UI is available at:
 ```text
 http://127.0.0.1:8000/docs
 ```
+
+## Agent service
+
+The Milestone 2 agent is a separate FastAPI process. It accepts natural-language
+goals, uses a configured model through a stable interface, and may read only
+through this API service. Write requests stop at an exact proposal and cannot be
+executed until the authenticated approval layer is integrated.
+
+With the API service running on port 8000, configure `OPENAI_API_KEY` locally and
+start the agent on port 8001:
+
+```bash
+uv run --locked uvicorn agent_service.main:app --port 8001
+```
+
+See [Agent service](docs/AGENT.md) for its HTTP operations, model/API settings,
+tool contracts, limits, persistence seam, deterministic tests, and honest
+real-model evaluation status. Credentials are not part of the repository or
+runtime artifact.
 
 The canonical API contract is:
 
@@ -525,6 +567,7 @@ Testing evidence is documented in:
 |-- .github/workflows/   # CI workflows
 |-- app/                 # Application, composition, domain, cache, and provider code
 |   `-- api/             # Thin FastAPI routes and HTTP validation
+|-- agent_service/       # Separate model, tool, run-store, and agent-loop service
 |-- docs/                # Contract, design, provider, testing, and decision docs
 |-- tests/               # Credential-free automated tests
 |-- AGENTS.md            # Repository-wide contribution rules
@@ -552,6 +595,7 @@ The project intentionally favors clear boundaries and straightforward Python ove
 | [`docs/evidence/README.md`](docs/evidence/README.md) | Evidence format, location, and privacy rules |
 | [`docs/JOINT_CALENDAR_CONTRACT.md`](docs/JOINT_CALENDAR_CONTRACT.md) | Cross-team Calendar contract decision memo |
 | [`docs/TEAM_AGREEMENT.md`](docs/TEAM_AGREEMENT.md) | Team workflow and collaboration |
+| [`docs/AGENT.md`](docs/AGENT.md) | Agent-service operations, tools, safety boundaries, and evaluation procedure |
 | [`AGENTS.md`](AGENTS.md) | Repository-wide contribution rules |
 
 ---
@@ -571,8 +615,8 @@ uv run --locked ruff format --check .
 uv run --locked ruff check .
 uv run --locked mypy .
 uv run --locked python -m pytest
-uv run --locked python -m compileall app
-uv run --locked python -c "import app.main"
+uv run --locked python -m compileall app agent_service
+uv run --locked python -c "import app.main, agent_service.main"
 ```
 
 To automatically format source files:

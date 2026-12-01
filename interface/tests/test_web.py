@@ -236,7 +236,7 @@ def test_real_agent_adapter_displays_exact_proposal_and_rejects_via_cancel() -> 
         proposal_id="proposal-1",
         digest="a" * 64,
     )
-    assert "Proposal rejected; nothing executed" in rejected.text
+    assert "Cancellation requested; completed effects are not undone" in rejected.text
     assert calls == [
         ("POST", "/agent/requests"),
         ("POST", "/agent/runs/run-1/cancel"),

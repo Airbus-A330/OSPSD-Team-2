@@ -8,7 +8,7 @@ from unittest.mock import Mock
 import pytest
 from fastapi.testclient import TestClient
 
-import app.main as main
+from tests import domain_app as main
 import app.composition as composition
 from app.models import Event
 from app.providers import EventProvider

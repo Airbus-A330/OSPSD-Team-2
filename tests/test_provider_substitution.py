@@ -13,7 +13,7 @@ from app.errors import (
     ServiceError,
 )
 from app.events import get_event, list_events, patch_event
-from app.main import app, get_event_provider
+from tests.domain_app import app, get_event_provider
 from app.models import CreateEventRequest, Event, EventPatch, EventReplacement
 from app.providers import EventProvider
 

@@ -66,7 +66,7 @@ def test_fault_preserves_readiness_other_reads_and_write_routing(
     assert client.get("/readyz").json() == {"status": "ready"}
     assert client.get("/events/other-synthetic", headers=HEADERS).status_code == 200
     host[0].get.assert_called_once_with("other-synthetic")
-    assert client.post(fault.FAULT_PATH, headers=HEADERS).status_code == 405
+    assert client.post(fault.FAULT_PATH, headers=HEADERS).status_code == 403
     host[0].create.assert_not_called()
 
 

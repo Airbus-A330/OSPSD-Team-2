@@ -11,7 +11,7 @@ from httpx import Response
 
 from app import composition
 from app.event_cache import EventCache
-from app.main import create_app
+from tests.domain_app import create_app
 
 pytestmark = pytest.mark.skipif(
     os.getenv("RUN_LIVE_CALENDAR") != "1",

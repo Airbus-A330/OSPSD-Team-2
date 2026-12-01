@@ -7,7 +7,7 @@ from calendar_contract import CreateEvent, Event
 from fastapi import FastAPI
 
 from app.errors import PermissionDeniedError, ProviderFailureError
-from app.main import create_app
+from tests.domain_app import create_app
 from app.workflow_composition import get_project_kickoff_workflow
 from app.workflows import DocumentResult, IssueResult, ProjectKickoffWorkflow
 from interface.clients import (

@@ -50,11 +50,16 @@ backend idempotency or durable approval guarantees. A new run remains a new writ
 When `INTERFACE_AGENT_URL` is configured, the assistant uses the implemented
 agent request, durable-status, and cancellation operations. It displays the exact
 proposal digest, API action, before/after changes, affected services, and effects.
-The current agent service has no authenticated approval endpoint, so the real
-adapter offers rejection through persisted cancellation but deliberately does not
-offer approval or request-change controls. Those controls become available only
-after the approval workstream publishes its enforced contract. A plain chat
-message is not approval.
+The stock environment factory still offers rejection only. A trusted per-user
+factory can now construct HTTPAgentClient with `approval_url` targeting the
+approval API (normally `/approved`). Only an API-issued authoritative proposal
+then enables an explicit approve button. The adapter rechecks exact ID/digest/run,
+records consent and dispatches once without retries. A draft or chat message is
+never approval. Do not enable this using a global user's token for anonymous
+sessions; #96 must first supply verified per-user client/session composition.
+Refresh uses authoritative execution state/references rather than presenting the
+original planning result as proof of execution. Cancellation messages explicitly
+preserve earlier effects and do not claim rollback.
 The account panel can display signed-in/out state, provider attention, reconnect,
 and disconnect once the account adapter is integrated.
 
@@ -91,9 +96,11 @@ The token stays in the Python client's outbound Authorization header.
 
 `make interface-run` binds to loopback, port 8002, with access logging disabled.
 This is a single-test-account preview. **Do not publicly deploy it** before
-per-user authentication, backend approval enforcement, HTTPS/cookie configuration,
-and durable run/reconciliation APIs are integrated. The API deployment and Docker
-entry point are unchanged. The UI rejects non-local Host headers.
+verified per-user sessions/clients, HTTPS/cookie configuration and the real
+connection lifecycle are integrated. Default API legacy writes now fail closed;
+the old manual HTTP client is not a production approval path. Never disable that
+guard or use a global user token to make the preview work. The UI rejects
+non-local Host headers.
 
 The Python web client owns HTTP requests and template rendering. The browser
 script only updates waiting text and disables duplicate clicks; it contains no
@@ -146,7 +153,7 @@ severity, fix commit, and independent retest. Do not record secrets or private d
 | --- | --- |
 | Automated forms → HTTP client → actual API with controlled providers | Covered by `interface/tests/test_web.py` |
 | Agent request/status/cancel adapter | Covered against the exact agent-service HTTP payloads with controlled transport; no live model call |
-| Account and future approval adapter interactions | Covered using explicit fakes; no real auth/approval endpoints |
+| Account and approval adapter interactions | Account remains fake; actual agent/approval API/workflow HTTP integration is tested with controlled identity/providers, not real auth |
 | Browser visual inspection | Pending: computer-use permission was unavailable in the implementation environment |
 | Uncoached teammate success/failure session | Pending; no teammate session or feedback is claimed |
 | Observed usability issues and fixes | Pending the uncoached session; do not infer these from automated checks |
@@ -166,11 +173,12 @@ programmatic HTTP check, not a browser visual review or a human usability sessio
   templates. Keep business validation/execution in the API when replacing the scenario.
 - **Alexander / Maksym:** `HTTPAgentClient` implements the agent service's request,
   status, and cancellation endpoints. Rejection sends the exact run/proposal ID
-  and digest through the adapter and cancels the run. When the approval workstream
-  adds authenticated execution, extend `available_decisions` only after its client
-  can send the proposal ID and digest to that enforced endpoint. The backend must
-  derive identity from verified credentials, enforce the current digest/approval,
-  persist state, and prevent replay. The UI never executes agent tools itself.
+  and digest through the adapter and cancels the run. The optional `approval_url`
+  path now enables approval only for API-issued artifacts in trusted per-user
+  composition. Controlled integration tests exercise the actual agent, HTTP
+  adapter, approval API and workflow. The backend rechecks identity/permission,
+  current approval and replay state. Real credentials/provider configuration and
+  per-user UI sessions remain pending. The UI never executes agent tools itself.
 - **Dorien:** `AccountClient` reports status and handles sign-in/reconnect/disconnect.
   A factory supplies a separate adapter per browser session. Implement the actual
   authentication/redirect/callback flow and verified per-user API credentials when

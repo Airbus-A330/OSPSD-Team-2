@@ -5,7 +5,7 @@ from unittest.mock import MagicMock
 import pytest
 from fastapi.testclient import TestClient
 
-from app.main import app, get_event_provider
+from tests.domain_app import app, get_event_provider
 from app.models import Event
 
 

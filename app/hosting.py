@@ -87,6 +87,14 @@ class HostedAccess:
         self.application = application
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if (
+            scope["type"] == "http"
+            and getattr(self.application.state, "has_approval_api", False)
+            and scope["path"].startswith("/approved/")
+        ):
+            # The mounted API verifies real user credentials, not the legacy service key.
+            await self.app(scope, receive, send)
+            return
         if scope["type"] == "http" and not (
             scope["path"] in ("/healthz", "/readyz")
             and scope["method"] in ("GET", "HEAD")
@@ -111,9 +119,11 @@ class HostedAccess:
         await self.app(scope, receive, send)
 
 
-def create_hosted_app() -> FastAPI:
+def create_hosted_app(approved_execution: FastAPI | None = None) -> FastAPI:
     """Wrap the existing API with deployment-only lifecycle and access checks."""
-    application = create_app()
+    application = (
+        create_app() if approved_execution is None else create_app(approved_execution)
+    )
     application.state.ready = False
     application.state.api_token = ""
     base_lifespan = application.router.lifespan_context
@@ -121,7 +131,10 @@ def create_hosted_app() -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[Mapping[str, object]]:
         try:
-            app.state.api_token = prepare_runtime()
+            # Per-user approval composition must not require a shared Google account.
+            app.state.api_token = (
+                "" if approved_execution is not None else prepare_runtime()
+            )
             # Preserve base startup/shutdown (including telemetry) and any
             # lifespan state that the base factory exposes to requests.
             async with base_lifespan(app) as state:

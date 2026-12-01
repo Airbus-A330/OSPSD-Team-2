@@ -22,7 +22,7 @@ from calendar_contract.conformance import (
 )
 from fastapi.testclient import TestClient
 from httpx import Response as HTTPResponse
-from app.main import create_app
+from tests.domain_app import create_app
 from app.composition import get_event_provider
 
 from googleapiclient.errors import HttpError  # type: ignore[import-untyped]

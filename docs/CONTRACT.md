@@ -70,8 +70,28 @@ must still be connected by the trusted agent integration; costs here are not
 verified billing. Underlying SDK timeouts/retries require provider configuration.
 
 Legacy Calendar and
-workflow mutation routes are absent from this factory. The existing default API
-is unchanged and must not be reachable as a production approval bypass.
+workflow mutation routes are absent from this factory.
+
+**Intentional public security contract change:** `app.main.create_app()` and
+`app.hosting.create_hosted_app()` now deny legacy POST/PUT/PATCH/DELETE with 403
+`access_denied`, before body validation/provider setup. No legacy service key
+bypasses this restriction. Closed write operations are omitted from default
+OpenAPI. The domain operation schemas below remain provider-contract references,
+not an authorization grant to those legacy routes.
+
+An explicitly composed approval application mounts at `/approved`, making the
+routes above `/approved/proposals`, `/approved/runs/{id}/cancel`, etc. Hosted
+requests to that configured mount defer to its mandatory user identity verifier
+rather than treating the legacy shared service key as user identity. Legacy read
+hosting/lifecycle behavior remains available only in unconfigured legacy-read
+mode. With a per-user approval application supplied, shared-account Calendar
+routes are removed altogether and hosted startup does not bootstrap shared Google
+credentials. Per-user reads must be supplied by #96, never fall back to those
+routes. Health/readiness remain process checks, not proof of user/provider access.
+Without a real approval composition, the
+production defaults provide no mutation path. The private domain-route builder
+and `tests/domain_app.py` exist for isolated mapping/conformance tests only and
+must not be deployed.
 
 ## HTTP API
 
@@ -576,6 +596,76 @@ and the unavailable second-team storage-package option are documented in
 [DESIGN.md](DESIGN.md#hw3-milestone-1-workflow-configuration-and-partial-failure-84).
 Only explicit controlled mode uses synthetic providers; it is never a fallback,
 real-provider verification, or evidence of a different-team implementation swap.
+
+## Agent Service HTTP Contract
+
+The agent is a separate service from the deterministic API above. An interface
+submits a bounded natural-language request with:
+
+```http
+POST /agent/requests
+Content-Type: application/json
+```
+
+```json
+{
+  "goal": "Prepare the project kickoff and ask me before creating anything",
+  "conversation_id": "optional-interface-session",
+  "conversation": []
+}
+```
+
+`goal` must contain non-whitespace text and is limited to 4,000 characters.
+Conversation context contains at most 20 user/assistant messages of at most
+4,000 characters each. Unknown fields are rejected. The request contains no
+acting-user field. All business routes require verified identity and an
+owner-bound service. The default application returns 401 without an identity
+verifier; verified identity with missing/mismatched owner composition returns
+sanitized 503. No model call/history access occurs in either case.
+
+HTTP 200 returns a durable run identifier, status, user-visible message,
+model/prompt versions, exact proposal when applicable, sanitized trace, and
+reported model usage. Status is one of `completed`, `needs_clarification`,
+`approval_required`, `blocked`, `limit_exhausted`, `cancelled`, or `failed`.
+
+For `approval_required`, the response includes a proposal with a generated
+proposal ID, SHA-256 digest over the canonical action, tool name, HTTP method,
+API target, exact validated changes, and expected effects. For example, the
+composed tool targets `POST /workflows/project-kickoff` and contains all event,
+document, and issue fields.
+
+This response never approves or executes provider writes. In owner-bound
+composition, `HttpProposalRegistrar` registers the validated draft through the
+approval API and returns its authoritative ID/digest with `authoritative: true`.
+The connection-set reference is supplied by trusted per-user composition and
+shown in effects; neither it nor the API credentials comes from model arguments.
+Without registration an owner-bound service blocks rather than exposing an
+actionable draft. Legacy model/evaluation-only drafts remain non-authoritative.
+Explicit approval/execution uses the separate `/approved` API described above.
+The API echoes its authenticated principal in approval/status/cancellation data;
+the agent rejects a mismatch with its verified owner, rather than silently
+adopting another user's delegated credentials. This is a response-side assertion,
+not an acting-user request field or model-selected identity.
+
+Owner-bound conversation context is loaded from persisted owned runs by
+`conversation_id`, not trusted from caller-supplied `conversation` messages.
+The interface carries the server-issued reference on follow-ups; bounded context
+and recorded run references survive an agent restart. See [AGENT.md](AGENT.md)
+for the history window and interrupted-run behavior.
+
+`GET /agent/runs/{run_id}` reads persisted state without rerunning the model or
+tools. `POST /agent/runs/{run_id}/cancel` prevents the next step of a known run;
+it cannot undo a completed external action. Unknown/cross-owner run IDs and
+another owner's conversation references return 404. Cancellation propagates to
+the approval API; an unconfirmed remote cancellation returns sanitized 503 rather
+than claiming success. Status includes persisted `usage` and optional authoritative
+`execution` metadata. Planning status is not proof of execution; consult execution
+state/references. Status reads never replay provider operations. Owner-bound
+services expose the read-only `read_run_status` model tool for this same owned
+metadata; it cannot approve, execute, or change identity.
+
+Tool schemas, runtime configuration, trust boundaries, and evaluation status
+are canonical in [AGENT.md](AGENT.md).
 
 ## Domain Models
 

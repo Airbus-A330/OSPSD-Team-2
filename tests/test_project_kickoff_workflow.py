@@ -15,7 +15,7 @@ from app.errors import (
     ProviderUnavailableError,
     StorageConflictError,
 )
-from app.main import create_app
+from tests.domain_app import create_app
 from app.workflow_composition import get_project_kickoff_workflow
 from app.workflows import ProjectKickoffRequest, ProjectKickoffWorkflow, WorkflowFailure
 

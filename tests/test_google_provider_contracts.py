@@ -10,7 +10,7 @@ from httpx import Response as HTTPResponse
 from googleapiclient.errors import HttpError  # type: ignore[import-untyped]
 from httplib2 import Response  # type: ignore[import-untyped]
 
-import app.main as main
+from tests import domain_app as main
 import app.composition as composition
 from app.event_cache import EventCache
 from app.models import Event

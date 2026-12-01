@@ -96,7 +96,7 @@ def create_approval_app(
             user = identity(request)
         except PermissionError:
             raise HTTPException(401, "Authentication required") from None
-        if not user or not user.strip():
+        if not isinstance(user, str) or not user.strip():
             raise HTTPException(401, "Authentication required")
         return user
 
@@ -138,7 +138,15 @@ def create_approval_app(
     @app.get("/proposals/{proposal_id}")
     def inspect(proposal_id: str, user: str = Depends(owner)) -> dict[str, JsonValue]:
         checked_action(user, proposal_id)
-        return store.inspect(user, proposal_id)
+        record = store.inspect(user, proposal_id)
+        expires = record.get("expires")
+        if (
+            record["state"] in ("pending", "approved")
+            and isinstance(expires, (int, float))
+            and expires <= clock()
+        ):
+            record["state"] = "expired"
+        return record
 
     @app.post("/proposals/{proposal_id}/approve")
     def approve(
@@ -194,8 +202,8 @@ def create_approval_app(
         return store.inspect(user, proposal_id)
 
     @app.post("/runs/{run_id}/cancel")
-    def cancel(run_id: str, user: str = Depends(owner)) -> dict[str, bool]:
+    def cancel(run_id: str, user: str = Depends(owner)) -> dict[str, JsonValue]:
         store.cancel(user, run_id)
-        return {"cancelled": True, "previous_effects_undone": False}
+        return {"owner": user, "cancelled": True, "previous_effects_undone": False}
 
     return app

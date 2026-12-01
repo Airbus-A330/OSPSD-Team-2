@@ -1,5 +1,6 @@
 """Offline container smoke check; stdin to Docker, never uses real credentials."""
 
+from importlib import import_module
 import json
 import os
 import subprocess
@@ -24,6 +25,8 @@ def main() -> None:
     getuid = getattr(os, "getuid", None)
     assert callable(getuid), "Container check requires a POSIX runtime"
     assert getuid() == 10001, "Runtime must use the unprivileged service user"
+    assert callable(getattr(import_module("agent_service.main"), "create_agent_app"))
+    assert callable(getattr(import_module("interface.web"), "create_app"))
     assert not list(Path("/app").glob("*.json")), "Unexpected runtime JSON inputs"
     assert not Path("/app/.git").exists(), "Git history must not enter the image"
     assert not list(Path("/app/app").rglob("*.json")), "Unexpected JSON in app sources"
@@ -130,8 +133,8 @@ def main() -> None:
             assert status == 503 and body["error"]["retryable"] is True
             assert request("/readyz")[0] == 200
             assert request("/healthz")[0] == 200
-            # Exercise packaged HW3 imports and the real HTTP composition route,
-            # without networking or provider credentials. This is synthetic proof.
+            # Verify the real hosted write guard, not provider composition.
+            # Controlled configuration remains a network-free safety backstop.
             os.environ["WORKFLOW_IMPLEMENTATION"] = "controlled"
             os.environ["WORKFLOW_FAIL_STEP"] = "storage"
             payload = json.dumps(
@@ -150,11 +153,9 @@ def main() -> None:
             status, body = request(
                 "/workflows/project-kickoff", authorized=True, data=payload
             )
-            assert status == 403 and body["failed_step"] == "storage"
-            assert body["failure_stage"] == "operation"
-            assert body["steps"]["calendar"]["outcome"] == "not_attempted"
-            assert body["steps"]["storage"]["outcome"] == "failed"
-            assert body["steps"]["issue_tracker"]["outcome"] == "not_attempted"
+            # A legacy service key must not reach workflow/provider execution.
+            assert status == 403 and body["error"]["code"] == "access_denied"
+            assert "failed_step" not in body
             assert body["error"]["retryable"] is False
         finally:
             server.should_exit = True

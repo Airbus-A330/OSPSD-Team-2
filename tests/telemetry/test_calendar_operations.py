@@ -21,7 +21,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from opentelemetry.trace import SpanKind, StatusCode
 
 from app.event_cache import EventCache
-from app.main import app
+from tests.domain_app import app
 from app.telemetry.runtime import Telemetry
 
 REQUEST_BODY = {

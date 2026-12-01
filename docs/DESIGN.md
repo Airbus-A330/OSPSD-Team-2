@@ -52,11 +52,19 @@ remain distinct, and exceptions after dispatch are recorded as uncertain without
 returning raw provider diagnostics. HTTP tests exercise this application over real
 SQLite with controlled identity/dispatch implementations.
 
-**Not a deployed security boundary yet:** the existing legacy HTTP write routes do not
-call this ledger. Routing production to the approval-only API and supplying #96's
-real identity/provider dispatcher remain required; do not expose both applications
-in a way that bypasses the approval boundary. The factory itself does not implement real authentication or store provider
-credentials. `KickoffActions` validates the sole supported `project_kickoff`
+**Production defaults now fail closed:** main and hosted factories deny legacy
+POST/PUT/PATCH/DELETE before dependency setup, including requests carrying the old
+service key. Those write operations are omitted from default OpenAPI. The only
+configured write surface is a trusted approval application mounted at `/approved`;
+its required identity verifier authenticates users independently of the hosted
+shared key. There is no environment toggle to restore legacy writes. Historical
+HTTP/domain tests use an explicit test-only harness, while separate regression
+tests exercise actual default/hosted factories. Nothing has been deployed, and
+#96 must still supply real authentication/per-user provider resolution. When a
+per-user approval application is supplied, legacy Calendar routes are removed,
+and hosted startup does not bootstrap shared Google credentials. Per-user reads
+must also be integrated rather than falling back to the developer account. The
+factory itself does not implement authentication or store provider credentials. `KickoffActions` validates the sole supported `project_kickoff`
 tool, POST route and complete existing `ProjectKickoffRequest` schema. It requires
 injected per-user permission and context-managed workflow resolution; no shared
 provider fallback exists. The API's checkpoint revalidates request identity,
@@ -72,7 +80,10 @@ trusted model integration may charge reported usage with `steps=0`. Counters and
 halt reasons survive restart, including a backwards wall-clock adjustment after
 exhaustion. Status includes budget counters/limits, confirmed progress and final
 outcome. These counters are accounting inputs, not verified billing evidence.
-The agent model loop still needs to charge its usage through this boundary.
+The actual agent now persists reported usage in its owner-bound run store after
+each model response and enforces its own model-phase limits. API execution-phase
+budgets remain separate; cross-service aggregation is not represented as verified
+billing.
 
 Elapsed limits stop the next call; they do not interrupt an already-started
 network request or undo writes. Provider/model timeout configuration must bound
@@ -83,10 +94,24 @@ Before dispatch, the #96 API boundary must derive identity from validated
 credentials, validate the exact operation/arguments, recheck the provider
 connection, then claim approval immediately before executing the stored action.
 Do not expose these store methods directly as unauthenticated HTTP endpoints or
-accept owner IDs/model output as authorization. #95 must persist conversation/run
-ownership and cancellation, and the interface must send explicit exact approval.
-Legacy write-route bypass protection and authenticated HTTP integration remain
-required before #97 or the product can be marked complete.
+accept owner IDs/model output as authorization. The merged agent is now integrated
+with owner-indexed SQLite conversations/runs, API-issued proposals, cancellation
+propagation and persisted usage. Legacy unowned rows are not adopted by newly
+authenticated users. The read_run_status tool exposes bounded owned metadata,
+never credentials/original conversation content or an execution capability.
+
+HTTPAgentClient now optionally supports explicit approval of API-issued artifacts
+and renders authoritative execution results/references after restart. Its approval
+URL must be supplied by a trusted per-user session factory; the default environment
+factory does not enable approval for anonymous/shared-token sessions. A planning
+result is not proof of execution, and a locally stopped agent with unconfirmed
+remote cancellation is reported as uncertain. See [AGENT.md](AGENT.md) and
+[INTERFACE.md](INTERFACE.md) for canonical interfaces.
+
+The default/hosted legacy write bypass and actual scripted-model/API/workflow/UI
+adapter restart tests are complete in controlled composition. Real authentication,
+per-user sessions/provider connections, durable deployment storage and integrated
+live evidence remain required before the product can be marked complete.
 
 ## 2. Users and key scenarios
 
@@ -98,7 +123,9 @@ destinations.
 - **S2 — Check a previous kickoff:** return durable per-step outcomes and known
   references without performing provider writes.
 
-The existing manual interface demonstrates S1 against the composed API. Real
+The existing manual interface demonstrates S1 in the controlled domain harness;
+its legacy write client is denied by the production defaults until the approval
+flow is integrated. Real
 multi-user identity, durable approval, durable status, and launch evidence are
 integration gates, not capabilities that the current branch claims complete.
 
@@ -118,7 +145,7 @@ Team 2 API service       Agent service
   |                         +-- tool client (Team 2 API only)
   v
 ProjectKickoffWorkflow
-  +-- shared Cloud Storage contract -> Team 3 Dropbox package
+  +-- shared Cloud Storage contract -> Team 3 Dropbox or Team 6 S3 package
   +-- shared Issue Tracker contract -> Team 4 Trello package
   +-- shared Calendar contract      -> Team 2 Google provider
 ```
@@ -127,9 +154,10 @@ The browser never receives provider credentials and never calls providers or a
 database directly. The interface calls Team 2 services; the agent's tools call
 the Team 2 API. Provider SDKs remain behind their shared contract adapters.
 
-The agent implementation is developed separately and is not present as tracked
-source on this branch. The interface therefore treats agent and account clients
-as explicit integration boundaries and fails closed when unavailable.
+The agent is a separate tracked FastAPI service. Its model and tool boundaries
+call the Team 2 API rather than provider packages. The interface treats the
+agent and account clients as explicit integration boundaries and fails closed
+when either required service is unavailable.
 
 ## 4. Component responsibilities
 
@@ -163,6 +191,23 @@ For an agent-driven S1 request, the target flow is:
 
 The model may propose or request a tool. Deterministic code validates identity,
 ownership, approval, time/tool budgets, arguments, and policy before dispatch.
+
+### Implemented agent boundary
+
+`agent_service/` contains a small explicit model/tool loop behind a stable
+`ModelClient`. `OpenAIResponsesModel` supplies the real structured-output
+adapter, while `ScriptedModel` drives credential-free tests. The registered
+tools can retrieve a known event through the Team 2 API or construct an exact,
+digest-bound kickoff proposal. The write path deliberately stops at
+`approval_required`; model output cannot directly execute provider mutations.
+
+The service enforces step, elapsed-time, token, available-cost, cancellation,
+and tool-output limits in deterministic code. Unknown tools and malformed
+arguments never reach the API. SQLite implements the development `RunStore` and
+persists stopped runs, proposals, sanitized traces, and cancellation across
+process restarts. It is not the final multi-user persistence or identity layer.
+Configuration, operation details, and evidence limits are documented in
+[AGENT.md](AGENT.md).
 
 ## 6. Identity and trust boundaries
 
@@ -221,11 +266,12 @@ translation, and credentials stay outside orchestration.
 
 ### Storage and Issue Tracker
 
-The configured storage implementation is Team 3's tagged Dropbox package through
-the shared Cloud Storage contract. The configured issue implementation is Team
-4's tagged Trello package through the shared Issue Tracker contract. Package
-versions and construction settings are in `pyproject.toml`, `STORAGE.md`, and
-`ISSUE_TRACKER_HANDOFF.md`.
+The storage composition boundary selects either Team 3's tagged Dropbox package
+or Team 6's tagged S3 package through the same shared Cloud Storage contract.
+Selection and provider settings remain outside workflow code. The configured
+issue implementation is Team 4's tagged Trello package through the shared Issue
+Tracker contract. Package versions and construction settings are in
+`pyproject.toml`, `STORAGE.md`, and `ISSUE_TRACKER_HANDOFF.md`.
 
 ## 10. Model-versus-code decisions
 
@@ -306,16 +352,22 @@ issue link.
 
 ## 16. Known limitations and future changes
 
-- This branch does not yet contain the tracked agent-service implementation.
+- The agent service is implemented, but repeated real-model evaluations and a
+  measured before/after improvement remain manual evidence gates.
 - Real user sign-in, provider-connection ownership, durable run/approval state,
   and authenticated execution are not integrated.
 - The interface is a local single-test-account preview and has no completed
   uncoached usability record.
-- Real-model repeated evaluations, measured iteration, two-user isolation,
-  deployed end-to-end correlation, load, alert delivery, backup restoration,
-  game day, cost measurement, and dated teardown evidence remain release gates.
+- Authenticated approval execution, authoritative multi-user persistence,
+  two-user isolation, deployed end-to-end correlation, load, alert delivery,
+  backup restoration, game day, cost measurement, and dated teardown evidence
+  remain release gates.
 - Historical HW2 evidence demonstrates earlier operational capabilities but
   does not prove the future Milestone 2 release.
+- Team 6 storage is installed and covered by controlled integration tests, but
+  real S3 verification and a same-image hosted configuration swap have not been
+  retained. Its upstream adapter also uses check-then-put creation, SDK retries,
+  and exposes no public client-close method; see [STORAGE.md](STORAGE.md).
 
 ## Compatibility anchors
 

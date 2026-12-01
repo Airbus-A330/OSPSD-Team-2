@@ -15,6 +15,25 @@ from interface.clients import HTTPWorkflowClient, workflow_response
 from interface.tests.support import FORM
 
 
+def test_model_completion_is_not_presented_as_new_provider_execution():
+    client = HTTPAgentClient(
+        "http://127.0.0.1",
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(
+                200,
+                json={
+                    "run_id": "r1",
+                    "status": "completed",
+                    "message": "Here is my reply",
+                },
+            )
+        ),
+    )
+    view = asyncio.run(client.submit("Summarize this"))
+    assert "not a new provider execution" in view.message
+    assert view.result is None and view.available_decisions == ()
+
+
 @pytest.mark.parametrize(
     "status,code,expected",
     [

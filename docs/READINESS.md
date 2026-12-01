@@ -36,15 +36,16 @@ whether the linked proof is sufficient.
 | Reader-first architecture/design | PASS | working tree pending review | [Design](DESIGN.md) |
 | Manual interface controlled scenario | PASS — automated verification | current branch | `interface/tests/`; [interface guide](INTERFACE.md) |
 | Uncoached interface walkthrough | MANUAL EVIDENCE REQUIRED | release candidate | No retained human record yet |
-| Integrated agent service | PENDING | not present on this branch | Agent PR must be merged and reviewed |
-| Deterministic agent tests | PENDING | exact integrated SHA required | Retain CI/test output after integration |
+| Integrated agent service | PASS — automated verification | current branch | `agent_service/`, HTTP/tool/model boundaries, and [agent guide](AGENT.md) |
+| Deterministic agent tests | PASS — automated verification | current branch | `tests/agent/`; retain exact-commit CI output after merge |
 | Real-model evaluations (≥5 per key scenario) | MANUAL EVIDENCE REQUIRED | release candidate | No per-run records retained |
 | Measured agent improvement | MANUAL EVIDENCE REQUIRED | release candidate | Before/change/fresh-rerun records absent |
-| Authenticated exact approval | PENDING | not integrated | Interface intentionally withholds approval |
-| Durable run/status/restart recovery | PENDING | not integrated | No authoritative persistence evidence |
+| Authenticated exact approval | PASS for controlled composition; real identity pending | working tree pending review | Actual agent/UI adapter/API/workflow tests pass with controlled identities/providers; real auth/session/connection composition and launch still pending |
+| Durable run/status/restart recovery | PASS for development boundary; production persistence pending | current branch | SQLite restart/cancellation and guarded execution tests; real multi-user composition still pending |
 | Two-user isolation and credential lifecycle | MANUAL EVIDENCE REQUIRED | release candidate | No retained two-user execution record |
 | Shared vertical workflow | PASS — automated verification | current branch | Workflow and conformance suites; [Milestone 1 deployment](HW3_DEPLOYMENT.md) |
-| Deployed product and exact release trace | PENDING + MANUAL EVIDENCE REQUIRED | future release | Delivery still triggers from `hw3-ms1-submission`; Milestone 2 run/Render record absent |
+| Alternate Team 6 storage package | PASS — automated verification; hosted evidence required | current branch | Controlled package/workflow tests pass; real S3 and same-image swap remain unretained in [storage evidence](STORAGE.md) |
+| Deployed product and exact release trace | PENDING + MANUAL EVIDENCE REQUIRED | future release | Delivery now supports `hw3-ms2-submission` (#104); no verified integrated product run/Render record retained |
 | Deployed end-to-end telemetry correlation | MANUAL EVIDENCE REQUIRED | future release | Existing capture is local or historical HW2 |
 | Load/capacity test | MANUAL EVIDENCE REQUIRED | future release | No Milestone 2 load record |
 | Delivered alert lifecycle | MANUAL EVIDENCE REQUIRED | future release | HW2 delivery screenshots/timestamps not retained |

@@ -14,7 +14,7 @@ from issue_tracker_contract.models import Issue
 
 from app import composition, storage_composition, workflow_composition, workflows
 from app.errors import ProviderUnavailableError
-from app.main import create_app
+from tests.domain_app import create_app
 from app.workflows import IssueResult
 
 BODY = {

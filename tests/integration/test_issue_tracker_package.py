@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 from team_4_issue_tracker_trello import provider as trello
 
 from app import workflow_composition
-from app.main import create_app
+from tests.domain_app import create_app
 
 BODY = {
     "event": {

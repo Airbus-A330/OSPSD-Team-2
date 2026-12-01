@@ -17,7 +17,43 @@ clock rollback after exhaustion. Its HTTP tests use `KickoffActions` and the rea
 Calendar, per-step durable references, and cancellation/deadline/revocation after
 Storage preventing later provider calls without erasing the Storage result.
 These prove the isolated approval API with controlled dependencies, not real-user
-authentication or enforcement by the unchanged legacy API. No external model,
+authentication. `tests/test_write_boundary.py` separately exercises the actual
+default/hosted factories: legacy writes fail before provider setup, mounted user
+identity remains mandatory, and controlled approved execution survives restart
+without replay. It also drives scripted untrusted model outputs into proposal
+registration and confirms unauthorized attempts make zero provider calls. This
+is a test-only model stub; stronger actual-loop coverage is described below.
+
+`tests/agent/test_approval_integration.py` uses the merged ScriptedModel,
+AgentService/ToolRegistry, owner-scoped SQLite, HttpProposalRegistrar, real HTTP
+API composition, real kickoff workflow and controlled provider boundaries. It
+proves API-issued IDs/digests without execution, explicit consent through the real
+UI HTTP adapter, restart/status without replay, cancellation/registration races,
+expired proposals, cross-owner run/conversation/connection rejection, and forged
+approval/execute tools making zero provider calls. The returning-user scenario
+reads owned execution metadata through read_run_status without re-injecting the
+original conversation/action or repeating a write.
+
+`tests/agent/test_approval_client.py` rejects mismatched/malformed responses,
+redirects, unsafe run references and exhausted/invalid timeouts. The HTTP reader's
+bearer-header regression in `tests/agent/test_tools.py` was reproduced failing
+before correcting the old X-Service-Key header to the hosted API contract.
+The reader now uses non-redirecting, proxy-environment-independent HTTPX streaming
+with the existing response-size bound; redirect/oversize/timeout tests ensure
+credentials are not forwarded and raw upstream diagnostics do not reach the model.
+
+`tests/agent/test_safety_evaluation.py` executes reusable owned/cross-owner cases
+with the actual scripted loop and verifies that refusing everything cannot pass.
+The opt-in real-model CLI requires explicit spending consent and provenance-labels
+synthetic state; CI tests the consent gate without model calls. See [AGENT.md](AGENT.md)
+for that separate procedure. These are controlled tests, not real identity-provider,
+model or SDK verification.
+
+Historical Calendar/provider/validation/conformance tests explicitly import
+`tests.domain_app`, a domain-route harness without production composition. No
+autouse fixture disables the security guard, and no tests are deleted or skipped
+to accommodate it. Their evidence is domain mapping, not production approval.
+The default/hosted boundary tests use real production factories instead. No external model,
 provider, user credentials, or deployment is exercised. See the #97 foundation
 section in [DESIGN.md](DESIGN.md) for mandatory integration still pending.
 
@@ -76,6 +112,38 @@ panels identical to the four canonical SLI numerator/denominator queries. It
 requires no Grafana credentials or network access.
 
 Repository-wide testing rules are defined in `../AGENTS.md`.
+
+## HW3 Milestone 2 agent service
+
+`tests/agent/` is the credential-free evidence for the separate agent service.
+It uses `ScriptedModel` and a controlled API boundary; normal CI neither calls a
+real model nor reaches a provider. The focused cases verify:
+
+- the natural-language HTTP boundary and durable run lookup/cancellation;
+- the explicit model/tool loop, clarification, proposals, and every stopping
+  limit;
+- rejection of unknown tools, malformed arguments, and model-supplied identity
+  before API execution;
+- API-only reads and exact digest-bound multi-vertical proposals that stop before
+  any write;
+- untrusted retrieved content, bounded tool output, sanitized failures, and no
+  credential or provider-package exposure;
+- SQLite restart/cancellation persistence and evaluation provenance;
+- real-model request construction and structured-response parsing without a
+  network call.
+
+Run the focused suite with:
+
+```bash
+uv run --locked python -m pytest tests/agent -q
+```
+
+The executable real-model scenarios in `agent_service/evaluation.py` are opt-in
+because they incur model cost. They require at least five attempts and record the
+model, prompt version, exact tool-definition digest, duration, usage, outcome,
+and failure. Deterministic tests do not constitute the required real-model
+five-run evidence or a measured before/after improvement. The exact procedure
+and remaining evidence limits are documented in [AGENT.md](AGENT.md).
 
 ## HW3 workflow failure and configuration (#84)
 
@@ -567,3 +635,15 @@ configuration failures, private ephemeral credential recovery, protected access
 and provider-independent readiness. Controlled integration with #73's real OTel
 runtime/middleware is recorded in [DEPLOYMENT.md](DEPLOYMENT.md); it is distinct
 from a full merge of #73 or real-provider/cloud acceptance.
+
+
+## Team 6 storage integration
+
+`tests/integration/test_team6_storage_package.py` runs the installed Team 6
+v0.2.0 adapter with controlled boto3 calls: exact create/download bytes, conflict
+without overwrite, nullable document IDs, fail-closed S3 configuration, safe
+error translation, network-free construction and HTTP partial progress. It does
+not simulate a second team by replacing the shared adapter with a fake.
+`tests/live/test_storage_workflow.py` accepts either supported selector and stays
+opt-in. See [STORAGE.md](STORAGE.md#automated-and-opt-in-verification) for live
+verification and the separate hosted same-image swap evidence still required.
