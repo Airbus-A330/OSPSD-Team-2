@@ -167,4 +167,3 @@ read-back after approval require the corresponding credentials/integrated Level
 One remaining design limitation is that SQLite is a single-process development
 store. Its `RunStore` boundary is deliberately small so the authoritative shared
 database can replace it without changing the loop.
-
