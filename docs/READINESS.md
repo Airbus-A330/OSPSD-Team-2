@@ -44,6 +44,7 @@ whether the linked proof is sufficient.
 | Durable run/status/restart recovery | PENDING | not integrated | No authoritative persistence evidence |
 | Two-user isolation and credential lifecycle | MANUAL EVIDENCE REQUIRED | release candidate | No retained two-user execution record |
 | Shared vertical workflow | PASS — automated verification | current branch | Workflow and conformance suites; [Milestone 1 deployment](HW3_DEPLOYMENT.md) |
+| Alternate Team 6 storage package | PASS — automated verification; hosted evidence required | current branch | Controlled package/workflow tests pass; real S3 and same-image swap remain unretained in [storage evidence](STORAGE.md) |
 | Deployed product and exact release trace | PENDING + MANUAL EVIDENCE REQUIRED | future release | Delivery still triggers from `hw3-ms1-submission`; Milestone 2 run/Render record absent |
 | Deployed end-to-end telemetry correlation | MANUAL EVIDENCE REQUIRED | future release | Existing capture is local or historical HW2 |
 | Load/capacity test | MANUAL EVIDENCE REQUIRED | future release | No Milestone 2 load record |

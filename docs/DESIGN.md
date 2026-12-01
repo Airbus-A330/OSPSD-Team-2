@@ -48,7 +48,7 @@ Team 2 API service       Agent service
   |                         +-- tool client (Team 2 API only)
   v
 ProjectKickoffWorkflow
-  +-- shared Cloud Storage contract -> Team 3 Dropbox package
+  +-- shared Cloud Storage contract -> Team 3 Dropbox or Team 6 S3 package
   +-- shared Issue Tracker contract -> Team 4 Trello package
   +-- shared Calendar contract      -> Team 2 Google provider
 ```
@@ -151,11 +151,12 @@ translation, and credentials stay outside orchestration.
 
 ### Storage and Issue Tracker
 
-The configured storage implementation is Team 3's tagged Dropbox package through
-the shared Cloud Storage contract. The configured issue implementation is Team
-4's tagged Trello package through the shared Issue Tracker contract. Package
-versions and construction settings are in `pyproject.toml`, `STORAGE.md`, and
-`ISSUE_TRACKER_HANDOFF.md`.
+The storage composition boundary selects either Team 3's tagged Dropbox package
+or Team 6's tagged S3 package through the same shared Cloud Storage contract.
+Selection and provider settings remain outside workflow code. The configured
+issue implementation is Team 4's tagged Trello package through the shared Issue
+Tracker contract. Package versions and construction settings are in
+`pyproject.toml`, `STORAGE.md`, and `ISSUE_TRACKER_HANDOFF.md`.
 
 ## 10. Model-versus-code decisions
 
@@ -246,6 +247,10 @@ issue link.
   game day, cost measurement, and dated teardown evidence remain release gates.
 - Historical HW2 evidence demonstrates earlier operational capabilities but
   does not prove the future Milestone 2 release.
+- Team 6 storage is installed and covered by controlled integration tests, but
+  real S3 verification and a same-image hosted configuration swap have not been
+  retained. Its upstream adapter also uses check-then-put creation, SDK retries,
+  and exposes no public client-close method; see [STORAGE.md](STORAGE.md).
 
 ## Compatibility anchors
 
