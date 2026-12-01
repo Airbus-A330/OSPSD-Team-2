@@ -57,9 +57,10 @@ The browser never receives provider credentials and never calls providers or a
 database directly. The interface calls Team 2 services; the agent's tools call
 the Team 2 API. Provider SDKs remain behind their shared contract adapters.
 
-The agent implementation is developed separately and is not present as tracked
-source on this branch. The interface therefore treats agent and account clients
-as explicit integration boundaries and fails closed when unavailable.
+The agent is a separate tracked FastAPI service. Its model and tool boundaries
+call the Team 2 API rather than provider packages. The interface treats the
+agent and account clients as explicit integration boundaries and fails closed
+when either required service is unavailable.
 
 ## 4. Component responsibilities
 
@@ -93,6 +94,23 @@ For an agent-driven S1 request, the target flow is:
 
 The model may propose or request a tool. Deterministic code validates identity,
 ownership, approval, time/tool budgets, arguments, and policy before dispatch.
+
+### Implemented agent boundary
+
+`agent_service/` contains a small explicit model/tool loop behind a stable
+`ModelClient`. `OpenAIResponsesModel` supplies the real structured-output
+adapter, while `ScriptedModel` drives credential-free tests. The registered
+tools can retrieve a known event through the Team 2 API or construct an exact,
+digest-bound kickoff proposal. The write path deliberately stops at
+`approval_required`; model output cannot directly execute provider mutations.
+
+The service enforces step, elapsed-time, token, available-cost, cancellation,
+and tool-output limits in deterministic code. Unknown tools and malformed
+arguments never reach the API. SQLite implements the development `RunStore` and
+persists stopped runs, proposals, sanitized traces, and cancellation across
+process restarts. It is not the final multi-user persistence or identity layer.
+Configuration, operation details, and evidence limits are documented in
+[AGENT.md](AGENT.md).
 
 ## 6. Identity and trust boundaries
 
@@ -237,14 +255,16 @@ issue link.
 
 ## 16. Known limitations and future changes
 
-- This branch does not yet contain the tracked agent-service implementation.
+- The agent service is implemented, but repeated real-model evaluations and a
+  measured before/after improvement remain manual evidence gates.
 - Real user sign-in, provider-connection ownership, durable run/approval state,
   and authenticated execution are not integrated.
 - The interface is a local single-test-account preview and has no completed
   uncoached usability record.
-- Real-model repeated evaluations, measured iteration, two-user isolation,
-  deployed end-to-end correlation, load, alert delivery, backup restoration,
-  game day, cost measurement, and dated teardown evidence remain release gates.
+- Authenticated approval execution, authoritative multi-user persistence,
+  two-user isolation, deployed end-to-end correlation, load, alert delivery,
+  backup restoration, game day, cost measurement, and dated teardown evidence
+  remain release gates.
 - Historical HW2 evidence demonstrates earlier operational capabilities but
   does not prove the future Milestone 2 release.
 - Team 6 storage is installed and covered by controlled integration tests, but

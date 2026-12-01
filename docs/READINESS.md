@@ -36,12 +36,12 @@ whether the linked proof is sufficient.
 | Reader-first architecture/design | PASS | working tree pending review | [Design](DESIGN.md) |
 | Manual interface controlled scenario | PASS — automated verification | current branch | `interface/tests/`; [interface guide](INTERFACE.md) |
 | Uncoached interface walkthrough | MANUAL EVIDENCE REQUIRED | release candidate | No retained human record yet |
-| Integrated agent service | PENDING | not present on this branch | Agent PR must be merged and reviewed |
-| Deterministic agent tests | PENDING | exact integrated SHA required | Retain CI/test output after integration |
+| Integrated agent service | PASS — automated verification | current branch | `agent_service/`, HTTP/tool/model boundaries, and [agent guide](AGENT.md) |
+| Deterministic agent tests | PASS — automated verification | current branch | `tests/agent/`; retain exact-commit CI output after merge |
 | Real-model evaluations (≥5 per key scenario) | MANUAL EVIDENCE REQUIRED | release candidate | No per-run records retained |
 | Measured agent improvement | MANUAL EVIDENCE REQUIRED | release candidate | Before/change/fresh-rerun records absent |
 | Authenticated exact approval | PENDING | not integrated | Interface intentionally withholds approval |
-| Durable run/status/restart recovery | PENDING | not integrated | No authoritative persistence evidence |
+| Durable run/status/restart recovery | PASS for development boundary; production persistence pending | current branch | SQLite restart/cancellation tests prove the `RunStore` seam; it is not the final multi-user database |
 | Two-user isolation and credential lifecycle | MANUAL EVIDENCE REQUIRED | release candidate | No retained two-user execution record |
 | Shared vertical workflow | PASS — automated verification | current branch | Workflow and conformance suites; [Milestone 1 deployment](HW3_DEPLOYMENT.md) |
 | Alternate Team 6 storage package | PASS — automated verification; hosted evidence required | current branch | Controlled package/workflow tests pass; real S3 and same-image swap remain unretained in [storage evidence](STORAGE.md) |
