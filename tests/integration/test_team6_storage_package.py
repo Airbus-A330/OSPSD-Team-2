@@ -198,11 +198,12 @@ def test_existing_http_workflow_uses_team6_and_preserves_partial_results(
     if failed:
         assert response.status_code == 502
         assert body["failed_step"] == "storage"
-        assert body["steps"]["calendar"]["event"]["id"] == "event-test"
+        assert body["steps"]["calendar"] == {"outcome": "not_attempted"}
         assert body["steps"]["storage"]["outcome"] == "uncertain"
         assert body["steps"]["issue_tracker"]["outcome"] == "not_attempted"
         assert body["error"]["retryable"] is False
         issues.create_issue.assert_not_called()
+        calendar.create.assert_not_called()
     else:
         assert response.status_code == 201
         assert body["storage"]["document"] == {"id": None, "path": PATH}
