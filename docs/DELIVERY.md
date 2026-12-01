@@ -29,11 +29,11 @@ obsolete image. Retain each generated Blueprint as the image-selection record.
 
 Repository administrators must establish these protections before delivery:
 
-1. Protect `hw3-ms1-submission`: require a teammate approval, current Build,
+1. Protect `hw3-ms1-submission` and `hw3-ms2-submission`: require a teammate approval, current Build,
    Format, Tests and Infrastructure checks, and an up-to-date branch. Restrict
    direct pushes and bypasses. YAML alone cannot require reviewed merges.
 2. Create GitHub environments `production` and `disposable`, restricted to the
-   deployment branch. Set required reviewers according to team policy. Reviewer
+   two deployment branches. Set required reviewers according to team policy. Reviewer
    gates may pause delivery but require no developer deployment commands.
 3. In each environment set variables `RENDER_SERVICE_ID`, `CALENDAR_BASE_URL`
    (HTTPS origin) and secrets `RENDER_API_KEY`, `CALENDAR_API_TOKEN`. Verify the
@@ -62,9 +62,32 @@ Repository administrators must establish these protections before delivery:
 
 PR jobs have no deployment environments/secrets and use `pull_request`, never
 `pull_request_target`. Delivery triggers only on deployment-branch pushes or
-authorized dispatch on that branch; other refs skip all jobs. Store credentials
+authorized dispatch on either deployment branch; other refs skip all jobs. Store credentials
 as environment secrets, never repository-wide secrets. Branch/environment
 protections also prevent unreviewed workflow changes from obtaining them.
+
+## MS2 branch and shared service
+
+Pushes to either `hw3-ms1-submission` or `hw3-ms2-submission` use the same
+protected `production` environment and its existing Render service. Both branches
+share the `calendar-delivery` concurrency group. They are not separate live
+environments: the next successful deployment replaces the currently served image.
+Coordinate merges across both branches while collecting same-image swap evidence.
+The feature PR itself does not deploy; merging this workflow change into MS2
+triggers checks, image publication and deployment for that merge commit.
+
+Before merging, an administrator must confirm that the GitHub `production`
+environment's deployment-branch policy allows `hw3-ms2-submission` as well as MS1
+(and likewise `disposable` if dispatching there). Keep existing reviewer gates,
+secrets and service variables. This workflow change does not edit platform policy.
+A blocked environment requires that configuration change, not removing protection.
+
+The existing Dockerfile still packages and starts only `app.hosting:app`.
+Delivering this API from the MS2 branch permits fixed-workflow storage verification;
+it does not deploy the interface or agent, or certify multi-user MS2 readiness.
+Delivery's automated live smoke covers Calendar CRUD and cleanup. Run the separate
+three-provider verification with fresh requests for Team 3 and Team 6, retaining
+the same image digest across the configuration change and cleaning each run.
 
 ## Normal release and failure behavior
 
@@ -147,7 +170,7 @@ Render deployment; reconcile both before resuming.
 3. Confirm the digest remains in GHCR. Check runtime configuration compatibility;
    image rollback does not restore env values. If changed, restore reviewed
    configuration separately in protected Render settings without exporting it.
-4. Actions → Delivery → Run workflow: select `hw3-ms1-submission`, paste
+4. Actions → Delivery → Run workflow: select `hw3-ms1-submission` or `hw3-ms2-submission`, paste
    the retained digest reference, select `production` (or `disposable` for the
    exercise) and approve the environment if required. Dispatch never rebuilds.
    Use the integrated workflow revision. GitHub must know the workflow on the
