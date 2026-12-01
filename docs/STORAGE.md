@@ -2,8 +2,8 @@
 
 ## Dependencies and selection
 
-The API service installs Team 3's implementation as Python packages. It does
-not call Team 3's hosted API or contain a copy of its provider code. The
+The API service installs Team 3's Dropbox and Team 6's S3 implementations as
+Python packages. It does not call their hosted APIs or copy provider code. The
 workflow-facing boundary is `cloud_storage_api.DocumentStorage` and its
 `FileInfo`, not Team 3's older `Client` interface or Dropbox SDK types.
 
@@ -12,9 +12,10 @@ workflow-facing boundary is `cloud_storage_api.DocumentStorage` and its
 | `cloud-storage-api` | [authoritative contract](https://github.com/Dayana20/ospsd26-cloud-storage/tree/0.3.1/src/cloud_storage_api) | `0.3.1` | `664afc92f7cc0b2ee51cde6ddfa088cc3b37206c` | `0.2.0` |
 | `dropbox-client-impl` | [Team 3 implementation](https://github.com/Shreyas191/OSPSD-Team-3/tree/v0.3.0/src/dropbox_client_impl) | `v0.3.0` | `fde60d4fb648df6defb918ff815fe940c525adc7` | `0.1.0` |
 | `cloud-storage-client-api` | [Team 3 internal dependency](https://github.com/Shreyas191/OSPSD-Team-3/tree/v0.3.0/src/cloud_storage_client_api) | `v0.3.0` | `fde60d4fb648df6defb918ff815fe940c525adc7` | `0.1.0` |
+| `storage-service` | [Team 6 implementation](https://github.com/FaizalJnu/OSPSD-TEAM-6/tree/v0.2.0) | `v0.2.0` | `b021b36f6084f3246cdd8ce628fa7380faad1876` | `0.2.0` |
 
 Tags were checked against Git refs, not inferred from package versions. All
-three support Python 3.12. Root `tool.uv.sources` explicitly locates the
+four support Python 3.12. Root `tool.uv.sources` explicitly locates the
 transitive `cloud-storage-client-api`: a consumer cannot rely on the dependency
 repository's workspace source settings. `uv.lock` records exact commits and
 hashes, including Dropbox SDK `12.2.5`. Existing locked packages were retained.
@@ -57,8 +58,8 @@ not a substitute. No upstream package or dependency constraints were modified.
 
 ## Construction and credentials
 
-Set `STORAGE_IMPLEMENTATION=team3` explicitly. This is the first storage selector
-in this repository and follows the existing `os.environ` configuration pattern.
+Set `STORAGE_IMPLEMENTATION=team3` for Dropbox or `team6` for S3.
+Selection follows the existing `os.environ` configuration pattern.
 Missing, blank, misspelled, or unsupported values fail before credential loading.
 There is no fallback to another account, provider, or in-memory implementation.
 
@@ -88,9 +89,9 @@ inside the deployed API. Constructor credential failures are sanitized
 Construction makes no provider call. The factory disables the SDK's built-in
 5xx and 429 retries through public `clone` arguments and closes its shared
 session on normal completion or failure. All SDK-specific construction stays
-in this file. To add a second conforming team later, add its package and a
-selector branch here; workflow code continues to consume `DocumentStorage`.
-Only `team3` is supported today. This does not establish the milestone's
+in this file. The Team 6 selector uses its public constructor; workflow code continues to
+consume `DocumentStorage`.
+Both `team3` and `team6` are supported. This does not establish the milestone's
 different-team live swap evidence.
 
 ## Workflow handoff and errors
@@ -199,3 +200,79 @@ automated composition suite. This package-level run does not establish a hosted
 three-provider request or a genuine configuration-only swap to another team's
 storage package. Those evidence limits, along with the unrecorded external-team
 HW3 design review, are tracked in [HW3_DEPLOYMENT.md](HW3_DEPLOYMENT.md).
+
+
+## Team 6 v0.2.0 integration
+
+The v0.1.0 compatibility findings above are historical. Team 6 v0.2.0 adds a
+shared `DocumentStorage` adapter, supports Python 3.12, and makes its HTTP server
+dependencies optional. The service installs the base package without its server
+extra and calls the public `storage_service.wiring.document_storage_from_env`
+constructor. No partner source is copied or patched.
+
+Team 6 construction requires `STORAGE_BACKEND=s3`; memory, missing settings,
+and whitespace-only credentials fail before construction, with no Dropbox
+fallback. Upstream configuration errors are sanitized. Construction does not
+contact the bucket, so it does not prove provider access.
+
+| Runtime input | Required value / purpose |
+|---|---|
+| `STORAGE_IMPLEMENTATION` | `team6` |
+| `STORAGE_BACKEND` | `s3`; memory is deliberately rejected |
+| `S3_ENDPOINT` | S3-compatible HTTPS endpoint |
+| `S3_REGION` | Region identifier for that endpoint |
+| `S3_BUCKET` | Existing dedicated test bucket |
+| `S3_ACCESS_KEY` | Test-account access key, supplied externally |
+| `S3_SECRET_KEY` | Matching external runtime secret |
+| `MAX_UPLOAD_BYTES` | Optional positive integer; upstream defaults to 1 GiB |
+
+### Upstream limitations
+
+- Creation uses check-then-put rather than an atomic create-if-absent. Sequential
+  duplicates are rejected, but concurrent creates at one path can race.
+- The boto3 client uses standard retries with `max_attempts=3`, a 5-second
+  connect timeout, and a 60-second read timeout. The application invokes
+  `create` once, but that does not guarantee one outbound write attempt.
+- The public adapter exposes no close/context-manager method for its S3 client.
+  The service does not reach into private SDK state to change lifecycle or
+  retry behavior.
+- Real S3, container deployment, and hosted swap evidence are not retained by
+  this change. Uncertain results remain non-retryable at the workflow boundary
+  and require provider reconciliation before resubmission.
+
+### Automated and opt-in verification
+
+`tests/integration/test_team6_storage_package.py` uses the installed Team 6
+adapter and controls only boto3 calls. It verifies exact bytes, nullable IDs,
+duplicate refusal, configuration rejection, sanitized errors, constructor
+network isolation, and unchanged workflow success/partial-failure behavior.
+
+After authorization for disposable bucket writes, supply the settings above:
+
+```bash
+STORAGE_IMPLEMENTATION=team6 RUN_LIVE_STORAGE=1 uv run --locked python -m pytest tests/live/test_storage_workflow.py -q -s
+```
+
+The opt-in test verifies create/read/conflict/delete. Do not run it against a
+production bucket or treat it as hosted three-provider evidence.
+
+### Configuration-only hosted swap
+
+1. Build and deploy one image containing both packages; retain its commit,
+   digest, and deployment ID.
+2. Run the hosted workflow with `STORAGE_IMPLEMENTATION=team3`, inspect the
+   exact Dropbox record, and clean up the created records.
+3. Keep the image digest and Calendar/Trello settings unchanged. Change only
+   storage selection and the external Team 6 S3 settings.
+4. Run a fresh workflow, inspect the exact S3 bytes and the other two provider
+   records, then clean up only those records.
+5. Retain both sanitized reports with the shared image digest. If either write
+   is uncertain, stop and reconcile rather than replaying the whole workflow.
+
+### MS1 backport scope
+
+This port preserves MS1's Calendar → Storage → Issue Tracker ordering and
+existing conflict-to-invalid-input mapping. It does not include the MS2
+workflow redesign, agent, UI, or Delivery changes. Hosted OCI evidence from
+MS2 is recorded in PR #89; it is not an exact-commit deployment test of this
+MS1 branch. The same-image Dropbox verification remains separate evidence.

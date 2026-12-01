@@ -38,7 +38,7 @@ applying the template blindly.
 | --- | --- |
 | `WORKFLOW_IMPLEMENTATION` | `configured` |
 | `CALENDAR_IMPLEMENTATION` | `team2` |
-| `STORAGE_IMPLEMENTATION` | `team3` |
+| `STORAGE_IMPLEMENTATION` | `team3` (Dropbox) or `team6` (S3); see STORAGE.md |
 | `ISSUE_TRACKER_IMPLEMENTATION` | `team4-trello` |
 | `DROPBOX_APP_KEY` | Dedicated test app, coordinate with Nicolas (#82) |
 | `DROPBOX_APP_SECRET` | External secret from the test app owner |
@@ -270,3 +270,12 @@ three-provider verification and cleanup are recorded above.
 | Hosted composed happy path with direct confirmation in all three providers | PASS — hosted verification | Sanitized HTTP 201 report, direct provider checks and confirmed cleanup linked above |
 | Genuine configuration-only swap between two real implementations | EVIDENCE LIMIT | Team 1 and Team 6 releases were not compatible installable alternatives |
 | External-team integration-design review | EVIDENCE LIMIT | No substantive external-team review record is retained |
+
+
+## MS1 second storage backport (not deployed)
+
+Team 6 v0.2.0 is now installed alongside Team 3. Configuration and controlled
+tests are documented in [STORAGE.md](STORAGE.md#team-6-v020-integration). Earlier
+evidence tables describe the historical release, before this package existed.
+This backport changes no Delivery workflow or cloud configuration. Existing
+MS2 hosted evidence does not prove deployment of this exact MS1 commit.
