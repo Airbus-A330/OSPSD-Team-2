@@ -520,3 +520,13 @@ configuration failures, private ephemeral credential recovery, protected access
 and provider-independent readiness. Controlled integration with #73's real OTel
 runtime/middleware is recorded in [DEPLOYMENT.md](DEPLOYMENT.md); it is distinct
 from a full merge of #73 or real-provider/cloud acceptance.
+
+
+## Team 6 storage integration
+
+The installed Team 6 v0.2.0 package is exercised with controlled boto3 calls in
+`tests/integration/test_team6_storage_package.py`. Coverage includes exact bytes,
+nullable IDs, duplicate refusal, configuration rejection, sanitized failures,
+network-free construction, and MS1 partial progress after Calendar succeeds.
+The live storage test accepts either selector and remains opt-in. See
+[STORAGE.md](STORAGE.md#team-6-v020-integration) for configuration and limitations.

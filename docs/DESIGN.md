@@ -282,7 +282,7 @@ remain external; workflow code does not import provider SDKs.
 | Constraint | Chosen approach | Credible alternative | Accepted tradeoff / revisit condition |
 |---|---|---|---|
 | Use another team's installable implementation on Python 3.12 | Team 3 `v0.3.0` through authoritative `DocumentStorage` | Team 1 or Team 6 package | Three package Git sources; revisit when another team's compatible package is available. Hosted HTTP is excluded by the TA clarification. |
-| Implementation choice must stay out of orchestration | Small environment-selected construction function | Generic plugin registry | Only one supported storage selection today; add a factory branch and dependency for the eventual swap, without changing orchestration. Revisit a registry only if concrete selection complexity warrants it. |
+| Implementation choice must stay out of orchestration | Small environment-selected construction function | Generic plugin registry | Team 3 and Team 6 are selected at construction without changing orchestration. Revisit a registry only if concrete selection complexity warrants it. |
 | A write error does not prove no record exists | Create-only stable path, no automatic SDK/application retries, explicit uncertain-write exception | Blind replay or compensating deletion | Caller/workflow retains progress and reconciles before retry. No exactly-once guarantee; revisit if the shared contract adds idempotency/reconciliation guarantees. |
 
 ### Partial failure and evidence
@@ -724,3 +724,13 @@ the required composition and test replacement points.
 - 2026-11-04: incorporated Team 7 contract-facing review comments concerning
   error codes, `retryable`, 422 validation, temporary failures, untitled events,
   and uncertain writes.
+
+
+## MS1 second storage implementation
+
+`STORAGE_IMPLEMENTATION=team6` selects the pinned Team 6 v0.2.0 S3 adapter
+through the same `DocumentStorage` contract. Team 3 remains selectable with
+`team3`. Only construction and dependencies change: MS1 execution remains
+Calendar → Storage → Issue Tracker, including its existing partial-result and
+error behavior. See [STORAGE.md](STORAGE.md#team-6-v020-integration) for settings,
+upstream limitations, and the distinction between local and hosted evidence.
