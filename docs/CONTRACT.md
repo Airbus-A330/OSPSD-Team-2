@@ -37,9 +37,10 @@ Missing or invalid sessions are rejected with 401, and missing identity
 configuration returns 503. Workflow requests identify the connection set in
 the `X-Connection-Set` header; a set owned by another user returns 404.
 
-Direct Calendar reads use the authenticated owner's Calendar connection; an
-optional `X-Connection-Set` must also belong to that owner. Direct Calendar
-mutations are denied with 403, and the legacy workflow route fails closed.
+Direct Calendar operations use the authenticated owner's Calendar connection;
+an optional `X-Connection-Set` must also belong to that owner. The legacy
+workflow route fails closed because agent-proposed kickoff writes use the
+separate exact-approval path.
 When the
 approval store, run ownership check, and per-user resolver are configured,
 `/approved/proposals` exposes the owner-scoped approval and execution path.

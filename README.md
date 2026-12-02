@@ -76,7 +76,8 @@ This is a local single-test-account preview, not a public multi-user release.
 The in-progress identity migration now requires authenticated sessions on API
 and agent routes. The per-user resolver and approval API require explicit
 runtime configuration; direct Calendar reads use the owner's connection, while
-direct mutations require approved execution. The preview
+direct Calendar mutations use the same authenticated owner boundary. Agent-proposed
+kickoff writes still require exact approval. The preview
 interface is not yet integrated with this authenticated flow.
 The identity and integration status is documented in [the design](docs/DESIGN.md#identity-and-provider-connection-migration-96).
 

@@ -159,9 +159,9 @@ encrypted Calendar, Storage and Issue Tracker connections before calling an
 injected per-user builder. Calendar and Dropbox clients can be constructed from
 per-user refresh credentials; the Issue Tracker builder uses Team 4 v1.2.0 with
 explicit credentials and list. The configured approval API claims an owned,
-approved exact action before invoking that resolver. Direct Calendar reads use
-the authenticated owner's connection; direct Calendar mutations and the legacy
-direct workflow fail closed. The agent forwards the validated
+approved exact action before invoking that resolver. Direct Calendar operations
+use the authenticated owner's connection; the legacy direct workflow fails
+closed. The agent forwards the validated
 session to the API over HTTPS or loopback HTTP without following redirects; the
 API validates it again. The browser does not yet implement
 sign-in or provider OAuth onboarding. Connection status and local disconnect are
@@ -321,9 +321,8 @@ issue link.
 - The backend and agent integrate session identity and authoritative proposals;
   the preview interface does not yet integrate the full approval flow.
 - Provider OAuth and the complete integration remain subject to live and human
-  verification. Direct Calendar
-  mutations are denied; standalone Calendar CRUD is outside the pilot scope.
-  S1 writes use the approved kickoff workflow and S2 uses authorized reads.
+  verification. Direct Calendar operations use authenticated per-user
+  connections; agent-proposed S1 kickoff writes use the approved workflow.
 - The interface is a local single-test-account preview and has no completed
   uncoached usability record.
 - Production multi-user persistence and deployment, complete API isolation
