@@ -73,8 +73,18 @@ def check_api(directory: Path) -> None:
                 "IDENTITY_DATABASE": str(identity_path),
                 "PROVIDER_CONNECTION_DATABASE": str(directory / "connections.sqlite"),
                 "PROVIDER_ENCRYPTION_KEY": base64.urlsafe_b64encode(b"k" * 32).decode(),
+                "GOOGLE_SIGNIN_CLIENT_ID": "synthetic-signin-client",
+                "GOOGLE_CALENDAR_CLIENT_ID": "synthetic-calendar-client",
+                "GOOGLE_CALENDAR_CLIENT_SECRET": "synthetic-calendar-secret",
+                "GOOGLE_CALENDAR_REDIRECT_URI": "https://app.example/connections/calendar/callback",
                 "DROPBOX_APP_KEY": "synthetic-app-key",
                 "DROPBOX_APP_SECRET": "synthetic-app-secret",
+                "DROPBOX_REDIRECT_URI": "https://app.example/connections/storage/callback",
+                "TRELLO_OAUTH_CLIENT_ID": "synthetic-trello-client",
+                "TRELLO_OAUTH_CLIENT_SECRET": "synthetic-trello-secret",
+                "TRELLO_OAUTH_REDIRECT_URI": "https://app.example/connections/issue_tracker/callback",
+                "APPROVAL_DATABASE": str(directory / "approvals.sqlite"),
+                "AGENT_STATE_DATABASE": str(directory / "runs.sqlite"),
             }
         )
         identities = IdentityStore(identity_path)

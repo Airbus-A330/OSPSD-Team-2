@@ -66,6 +66,7 @@ def create_app(
 ) -> FastAPI:
     """Create the HTTP application and register routes and error handlers."""
     application = FastAPI(lifespan=telemetry_lifespan)
+    application.state.approved_execution_ready = False
     application.state.allow_test_credential_registration = (
         allow_test_credential_registration
     )
@@ -168,6 +169,7 @@ def create_app(
             owns_run=owns_run,
         )
         application.mount("/approved", approved)
+        application.state.approved_execution_ready = True
 
     def user_provider(
         request: Request, owner: str = Depends(identity)

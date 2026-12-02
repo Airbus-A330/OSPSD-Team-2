@@ -19,6 +19,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from app.credential_store import write_token_atomically
 from app.google_calendar import GOOGLE_CALENDAR_SCOPES
 from app.main import create_app
+from app.provider_oauth import OAuthError, ProviderOAuth
 
 
 class StartupConfigurationError(RuntimeError):
@@ -110,6 +111,16 @@ class HostedAccess:
         await self.app(scope, receive, send)
 
 
+def _provider_authorization_configured() -> bool:
+    """Check required OAuth application settings without contacting providers."""
+    try:
+        for provider in ("calendar", "storage", "issue_tracker"):
+            ProviderOAuth(provider)
+    except OAuthError:
+        return False
+    return True
+
+
 def create_hosted_app() -> FastAPI:
     """Wrap the existing API with deployment-only lifecycle and access checks."""
     application = create_app()
@@ -143,7 +154,12 @@ def create_hosted_app() -> FastAPI:
         is_ready = (
             application.state.ready
             and getattr(application.state, "identity_store", None) is not None
+            and bool(os.getenv("GOOGLE_SIGNIN_CLIENT_ID", "").strip())
+            and getattr(application.state, "connection_store", None) is not None
+            and getattr(application.state, "oauth_states", None) is not None
             and getattr(application.state, "workflow_resolver", None) is not None
+            and getattr(application.state, "approved_execution_ready", False)
+            and _provider_authorization_configured()
         )
         return JSONResponse(
             {"status": "ready" if is_ready else "not_ready"},

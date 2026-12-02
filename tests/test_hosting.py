@@ -142,12 +142,23 @@ def test_unwritable_or_missing_token_directory_fails_safely(runtime, monkeypatch
         prepare_runtime()
 
 
-def test_readiness_does_not_depend_on_provider_availability(runtime):
+def test_readiness_does_not_depend_on_provider_availability(runtime, monkeypatch):
     application = create_hosted_app()
     store = IdentityStore(runtime.parent / "identity.sqlite")
     token = store.create_session("test-owner", expires_at=int(time.time()) + 600).token
     application.state.identity_store = store
+    application.state.connection_store = object()
+    application.state.oauth_states = object()
     application.state.workflow_resolver = object()
+    application.state.approved_execution_ready = True
+    monkeypatch.setenv("GOOGLE_SIGNIN_CLIENT_ID", "signin-client")
+    for prefix in ("GOOGLE_CALENDAR", "TRELLO_OAUTH"):
+        monkeypatch.setenv(prefix + "_CLIENT_ID", "client")
+        monkeypatch.setenv(prefix + "_CLIENT_SECRET", "secret")
+        monkeypatch.setenv(prefix + "_REDIRECT_URI", "https://app.example/callback")
+    monkeypatch.setenv("DROPBOX_APP_KEY", "client")
+    monkeypatch.setenv("DROPBOX_APP_SECRET", "secret")
+    monkeypatch.setenv("DROPBOX_REDIRECT_URI", "https://app.example/callback")
     provider = Mock()
     provider.get.side_effect = ProviderUnavailableError("Google unavailable")
     application.dependency_overrides[get_calendar_service] = lambda: provider
@@ -162,6 +173,16 @@ def test_readiness_does_not_depend_on_provider_availability(runtime):
         assert client.get("/healthz").status_code == 200
     assert application.state.ready is False
     assert application.state.api_token == ""
+
+
+def test_readiness_rejects_partial_identity_and_provider_configuration(runtime):
+    application = create_hosted_app()
+    application.state.identity_store = IdentityStore(runtime.parent / "identity.sqlite")
+    application.state.connection_store = object()
+    application.state.oauth_states = object()
+    application.state.workflow_resolver = object()
+    with TestClient(application) as client:
+        assert client.get("/readyz").json() == {"status": "not_ready"}
 
 
 def test_hosted_api_is_protected_but_local_app_is_unchanged(runtime):
