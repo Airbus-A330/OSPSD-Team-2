@@ -2,6 +2,7 @@
 
 import base64
 import hashlib
+import json
 import os
 import time
 from datetime import timezone
@@ -259,3 +260,37 @@ class ProviderOAuth:
             }, expires
         except (httpx.HTTPError, ValueError):
             raise OAuthError("Provider refresh failed") from None
+
+    @staticmethod
+    def revoke(provider: str, credential: bytes) -> str:
+        """Revoke provider access when the provider exposes a supported endpoint.
+
+        Local disconnection remains authoritative when a remote endpoint is
+        unavailable. Trello's OAuth flow does not expose a compatible token
+        revocation endpoint, so that provider is reported as unsupported.
+        """
+        if provider == "issue_tracker":
+            return "not_supported"
+        try:
+            values = json.loads(credential)
+            token = values.get(
+                "refresh_token" if provider == "calendar" else "access_token"
+            )
+            if not isinstance(token, str) or not token:
+                return "failed"
+            with httpx.Client(
+                timeout=10, follow_redirects=False, trust_env=False
+            ) as client:
+                if provider == "calendar":
+                    response = client.post(
+                        "https://oauth2.googleapis.com/revoke", data={"token": token}
+                    )
+                else:
+                    response = client.post(
+                        "https://api.dropboxapi.com/2/auth/token/revoke",
+                        headers={"Authorization": f"Bearer {token}"},
+                    )
+                response.raise_for_status()
+            return "revoked"
+        except (httpx.HTTPError, ValueError, TypeError):
+            return "failed"

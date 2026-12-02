@@ -104,3 +104,59 @@ def test_refresh_uses_provider_endpoint_and_preserves_refresh_token(
     assert values["refresh_token"] == "old"
     assert values["token" if provider == "calendar" else "access_token"] == "new"
     assert duration == 3600
+
+
+@pytest.mark.parametrize(
+    "provider,credential,expected_url",
+    [
+        (
+            "calendar",
+            b'{"refresh_token":"calendar-refresh"}',
+            "https://oauth2.googleapis.com/revoke",
+        ),
+        (
+            "storage",
+            b'{"access_token":"dropbox-access"}',
+            "https://api.dropboxapi.com/2/auth/token/revoke",
+        ),
+    ],
+)
+def test_revoke_uses_supported_provider_endpoint(
+    monkeypatch, provider, credential, expected_url
+):
+    requests = []
+
+    def send(request):
+        requests.append(request)
+        return httpx.Response(200)
+
+    original = httpx.Client
+    monkeypatch.setattr(
+        "app.provider_oauth.httpx.Client",
+        lambda **kwargs: original(transport=httpx.MockTransport(send), **kwargs),
+    )
+
+    assert ProviderOAuth.revoke(provider, credential) == "revoked"
+    assert requests[0].url == expected_url
+    if provider == "calendar":
+        assert requests[0].content == b"token=calendar-refresh"
+    else:
+        assert requests[0].headers["Authorization"] == "Bearer dropbox-access"
+
+
+def test_revoke_failure_is_sanitized_and_trello_is_explicitly_unsupported(
+    monkeypatch,
+):
+    def fail(request):
+        raise httpx.ConnectError("private provider detail", request=request)
+
+    original = httpx.Client
+    monkeypatch.setattr(
+        "app.provider_oauth.httpx.Client",
+        lambda **kwargs: original(transport=httpx.MockTransport(fail), **kwargs),
+    )
+
+    assert ProviderOAuth.revoke("calendar", b'{"refresh_token":"secret"}') == "failed"
+    assert ProviderOAuth.revoke("issue_tracker", b'{"access_token":"secret"}') == (
+        "not_supported"
+    )

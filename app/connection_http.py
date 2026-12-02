@@ -234,7 +234,11 @@ def connection_status(
 def disconnect(
     provider: Provider, request: Request, owner: str = Depends(identity)
 ) -> dict[str, str]:
-    """Remove the local credential; remote provider revocation is not claimed."""
-    if not _store(request).disconnect(owner, provider):
+    """Revoke supported provider access and always remove the local credential."""
+    store = _store(request)
+    connection = store.get(owner, provider)
+    if connection is None:
         raise HTTPException(status_code=404, detail="Connection unavailable")
-    return {"state": "disconnected", "remote_revocation": "not_attempted"}
+    remote_revocation = ProviderOAuth.revoke(provider, connection.credential)
+    store.disconnect(owner, provider)
+    return {"state": "disconnected", "remote_revocation": remote_revocation}

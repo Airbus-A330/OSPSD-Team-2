@@ -216,7 +216,7 @@ def test_connections_are_owned_encrypted_and_persist_across_restart(tmp_path):
         )
         assert client.delete("/connections/issue_tracker", headers=a).json() == {
             "state": "disconnected",
-            "remote_revocation": "not_attempted",
+            "remote_revocation": "not_supported",
         }
         assert (
             client.get("/connections", headers=a).json()["providers"]["issue_tracker"]
