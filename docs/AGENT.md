@@ -167,3 +167,9 @@ read-back after approval require the corresponding credentials/integrated Level
 One remaining design limitation is that SQLite is a single-process development
 store. Its `RunStore` boundary is deliberately small so the authoritative shared
 database can replace it without changing the loop.
+
+## Container packaging
+
+The shared image supports separate API, agent and UI processes. See
+[MS2 container preview](MS2_CONTAINER_PREVIEW.md) for local orchestration,
+private runtime configuration, persistence and remaining cloud-release gates.

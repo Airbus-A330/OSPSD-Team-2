@@ -1,0 +1,45 @@
+# Local integration only. All published ports bind to host loopback.
+# Supply three private env files outside the repository. Never commit secrets.
+services:
+  api:
+    image: ${MS2_IMAGE:?Set MS2_IMAGE to the shared built image}
+    env_file: ${MS2_API_ENV_FILE:?Set a private API env file path}
+    environment:
+      SERVICE_ROLE: api
+      PORT: "10000"
+    ports:
+      - "127.0.0.1:8000:10000"
+      - "127.0.0.1:8001:10001"
+      - "127.0.0.1:8002:10002"
+  agent:
+    image: ${MS2_IMAGE:?Set MS2_IMAGE}
+    # Shared network namespace preserves the clients' loopback-only HTTP rule.
+    network_mode: service:api
+    depends_on:
+      api:
+        condition: service_healthy
+    env_file: ${MS2_AGENT_ENV_FILE:?Set a private agent env file path}
+    environment:
+      SERVICE_ROLE: agent
+      MS2_LOCAL_PREVIEW: "1"
+      PORT: "10001"
+      AGENT_API_BASE_URL: http://127.0.0.1:10000
+      AGENT_STATE_DATABASE: /var/data/agent.sqlite3
+    volumes:
+      - agent-state:/var/data
+  ui:
+    image: ${MS2_IMAGE:?Set MS2_IMAGE}
+    network_mode: service:api
+    depends_on:
+      agent:
+        condition: service_healthy
+    env_file: ${MS2_UI_ENV_FILE:?Set a private UI env file path}
+    environment:
+      SERVICE_ROLE: ui
+      MS2_LOCAL_PREVIEW: "1"
+      PORT: "10002"
+      INTERFACE_API_URL: http://127.0.0.1:10000
+      INTERFACE_AGENT_URL: http://127.0.0.1:10001
+      INTERFACE_SECURE_COOKIE: "0"
+volumes:
+  agent-state:

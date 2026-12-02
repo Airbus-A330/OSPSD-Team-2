@@ -60,6 +60,7 @@ infra-check:
 .PHONY: container-check
 container-check:
 	docker run --rm --platform linux/amd64 --network none -i $(CONTAINER_IMAGE) python - < scripts/check_container.py
+	docker run --rm --platform linux/amd64 --network none -i $(CONTAINER_IMAGE) python - < scripts/check_ms2_container.py
 
 # Opt-in: creates three test records and retains them for provider inspection.
 .PHONY: verify-kickoff
