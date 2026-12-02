@@ -151,6 +151,19 @@ def request_validation_error_response(
     """Render malformed requests through the shared invalid-input contract."""
     if not isinstance(error, RequestValidationError):
         raise error
+    if _operation_name(request) == "create_project_kickoff" and any(
+        item.get("type") == "document_path_case"
+        and tuple(item.get("loc", ())) == ("body", "document_path")
+        for item in error.errors()
+    ):
+        return service_error_response(
+            request,
+            InvalidInputError(
+                "Invalid document path casing",
+                public_message="Document path must use lowercase letters",
+                provider_involved=False,
+            ),
+        )
     malformed_json = any(item.get("type") == "json_invalid" for item in error.errors())
     return _invalid_request_response(request, malformed_json=malformed_json)
 

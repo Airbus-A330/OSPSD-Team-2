@@ -116,6 +116,7 @@ def test_stale_review_cannot_submit_changed_values() -> None:
         ("title", "   "),
         ("start", "tomorrow"),
         ("document_path", "/../bad"),
+        ("document_path", "/Kickoff.md"),
         ("issue_title", ""),
     ],
 )
