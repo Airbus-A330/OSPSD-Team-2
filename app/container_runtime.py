@@ -1,6 +1,7 @@
 """Select one process from the shared image; API remains the delivery default."""
 
 import os
+from urllib.parse import urlsplit
 
 import uvicorn
 
@@ -16,9 +17,29 @@ def runtime_settings() -> tuple[str, int, str]:
     if role not in targets:
         raise ValueError("SERVICE_ROLE must be api, agent or ui")
     if role != "api" and os.getenv("MS2_LOCAL_PREVIEW") != "1":
-        raise ValueError(
-            "Agent/UI require MS2_LOCAL_PREVIEW=1 until identity/approval integration"
+        required = (
+            ("DATABASE_URL", "AGENT_API_BASE_URL", "OPENAI_API_KEY", "AGENT_MODEL")
+            if role == "agent"
+            else (
+                "INTERFACE_API_URL",
+                "INTERFACE_AGENT_URL",
+                "INTERFACE_ALLOWED_HOSTS",
+                "GOOGLE_SIGNIN_CLIENT_ID",
+            )
         )
+        if any(not os.getenv(key, "").strip() for key in required):
+            raise ValueError(
+                "Configure the deployed service or use MS2_LOCAL_PREVIEW for local development"
+            )
+        urls = (
+            ("AGENT_API_BASE_URL",)
+            if role == "agent"
+            else ("INTERFACE_API_URL", "INTERFACE_AGENT_URL")
+        )
+        if any(urlsplit(os.environ[key]).scheme != "https" for key in urls):
+            raise ValueError("Deployed service URLs must use HTTPS")
+        if role == "ui" and os.getenv("INTERFACE_SECURE_COOKIE") != "1":
+            raise ValueError("The deployed UI requires secure cookies")
     try:
         port = int(os.getenv("PORT", "10000"))
     except ValueError:

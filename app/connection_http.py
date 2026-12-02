@@ -24,7 +24,7 @@ router = APIRouter(prefix="/connections")
 Provider = Literal["calendar", "storage", "issue_tracker"]
 
 
-def _authorization_return_url() -> str:
+def authorization_return_url() -> str:
     """Return the statically configured UI destination after OAuth callback."""
     value = os.getenv("PROVIDER_OAUTH_RETURN_URL", "").strip()
     if not value:
@@ -131,7 +131,7 @@ def callback(
             ),
         )
         return RedirectResponse(
-            _authorization_return_url(),
+            authorization_return_url(),
             status_code=303,
             headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
         )

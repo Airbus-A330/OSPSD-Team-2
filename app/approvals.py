@@ -9,8 +9,8 @@ from contextlib import contextmanager
 import hashlib
 import json
 import math
-from pathlib import Path
-import sqlite3
+from app.database import Connection, Target, Lock, transaction, initialize_schema
+from typing import Any
 from typing import Literal
 from uuid import uuid4
 
@@ -63,62 +63,53 @@ class ExactAction(BaseModel):
 
 
 class ApprovalStore:
-    """SQLite approval records; use the same durable volume as the agent store.
+    """Durable exact approvals for the configured database.
 
     Claiming is committed before a provider call. An interrupted claim is never
     reclaimed automatically: its external effect is uncertain until reconciled.
     """
 
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Target) -> None:
         self.path = path
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.touch(mode=0o600, exist_ok=True)
-        path.chmod(0o600)
-        with self._transaction() as db:
-            db.execute("""
-                CREATE TABLE IF NOT EXISTS exact_approvals (
-                    id TEXT PRIMARY KEY, owner TEXT NOT NULL, run_id TEXT NOT NULL,
-                    snapshot TEXT NOT NULL, digest TEXT NOT NULL,
-                    expires REAL NOT NULL, state TEXT NOT NULL,
-                    outcome TEXT
-                )
-            """)
+        initialize_schema(path, self._schema)
 
-            db.execute("""
-                CREATE TABLE IF NOT EXISTS cancelled_approval_runs (
-                    owner TEXT NOT NULL, run_id TEXT NOT NULL,
-                    PRIMARY KEY (owner, run_id)
-                )
-            """)
+    @staticmethod
+    def _schema(db: Connection) -> None:
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS exact_approvals (
+                id TEXT PRIMARY KEY, owner TEXT NOT NULL, run_id TEXT NOT NULL,
+                snapshot TEXT NOT NULL, digest TEXT NOT NULL,
+                expires DOUBLE PRECISION NOT NULL, state TEXT NOT NULL,
+                outcome TEXT
+            )
+        """)
 
-            db.execute("""
-                CREATE TABLE IF NOT EXISTS approval_budgets (
-                    proposal_id TEXT PRIMARY KEY, deadline REAL NOT NULL,
-                    limits TEXT NOT NULL, steps INTEGER NOT NULL DEFAULT 0,
-                    tokens INTEGER NOT NULL DEFAULT 0, cost INTEGER NOT NULL DEFAULT 0,
-                    retries INTEGER NOT NULL DEFAULT 0, halted TEXT
-                )
-            """)
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS cancelled_approval_runs (
+                owner TEXT NOT NULL, run_id TEXT NOT NULL,
+                PRIMARY KEY (owner, run_id)
+            )
+        """)
 
-            db.execute("""
-                CREATE TABLE IF NOT EXISTS approval_progress (
-                    proposal_id TEXT PRIMARY KEY, payload TEXT NOT NULL
-                )
-            """)
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS approval_budgets (
+                proposal_id TEXT PRIMARY KEY, deadline DOUBLE PRECISION NOT NULL,
+                limits TEXT NOT NULL, steps BIGINT NOT NULL DEFAULT 0,
+                tokens BIGINT NOT NULL DEFAULT 0, cost BIGINT NOT NULL DEFAULT 0,
+                retries BIGINT NOT NULL DEFAULT 0, halted TEXT
+            )
+        """)
+
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS approval_progress (
+                proposal_id TEXT PRIMARY KEY, payload TEXT NOT NULL
+            )
+        """)
 
     @contextmanager
-    def _transaction(self) -> Iterator[sqlite3.Connection]:
-        db = sqlite3.connect(self.path, timeout=5)
-        db.row_factory = sqlite3.Row
-        try:
-            db.execute("BEGIN IMMEDIATE")
+    def _transaction(self) -> Iterator[Connection]:
+        with transaction(self.path, lock=Lock.APPROVAL, named=True) as db:
             yield db
-            db.commit()
-        except BaseException:
-            db.rollback()
-            raise
-        finally:
-            db.close()
 
     def propose(
         self,
@@ -138,12 +129,12 @@ class ApprovalStore:
         snapshot, digest = action.snapshot(), action.digest()
         with self._transaction() as db:
             if db.execute(
-                "SELECT 1 FROM cancelled_approval_runs WHERE owner = ? AND run_id = ?",
+                "SELECT 1 FROM cancelled_approval_runs WHERE owner = $1 AND run_id = $2",
                 (owner, run_id),
             ).fetchone():
                 raise ApprovalRejected("Run cancelled")
             previous = db.execute(
-                "SELECT state FROM exact_approvals WHERE owner = ? AND run_id = ?",
+                "SELECT state FROM exact_approvals WHERE owner = $1 AND run_id = $2",
                 (owner, run_id),
             ).fetchall()
             if any(
@@ -155,11 +146,11 @@ class ApprovalStore:
                 )
             db.execute(
                 "UPDATE exact_approvals SET state = 'superseded' "
-                "WHERE owner = ? AND run_id = ? AND state IN ('pending', 'approved')",
+                "WHERE owner = $1 AND run_id = $2 AND state IN ('pending', 'approved')",
                 (owner, run_id),
             )
             db.execute(
-                "INSERT INTO exact_approvals VALUES (?, ?, ?, ?, ?, ?, 'pending', NULL)",
+                "INSERT INTO exact_approvals VALUES ($1, $2, $3, $4, $5, $6, 'pending', NULL)",
                 (proposal_id, owner, run_id, snapshot, digest, expires),
             )
         return proposal_id
@@ -182,8 +173,8 @@ class ApprovalStore:
         self._validate_time(now)
         with self._transaction() as db:
             changed = db.execute(
-                "UPDATE exact_approvals SET state = ? WHERE id = ? AND owner = ? "
-                "AND digest = ? AND state = ? AND expires > ?",
+                "UPDATE exact_approvals SET state = $1 WHERE id = $2 AND owner = $3 "
+                "AND digest = $4 AND state = $5 AND expires > $6",
                 (after, proposal_id, owner, digest, before, now),
             )
             if changed.rowcount != 1:
@@ -212,14 +203,14 @@ class ApprovalStore:
         self._validate_time(now)
         with self._transaction() as db:
             changed = db.execute(
-                "UPDATE exact_approvals SET state = 'uncertain' WHERE id = ? "
-                "AND owner = ? AND digest = ? AND state = 'approved' AND expires > ?",
+                "UPDATE exact_approvals SET state = 'uncertain' WHERE id = $1 "
+                "AND owner = $2 AND digest = $3 AND state = 'approved' AND expires > $4",
                 (proposal_id, owner, action.digest(), now),
             )
             if changed.rowcount != 1:
                 raise ApprovalRejected("Proposal unavailable or not authorized")
             db.execute(
-                "INSERT INTO approval_budgets (proposal_id, deadline, limits) VALUES (?, ?, ?)",
+                "INSERT INTO approval_budgets (proposal_id, deadline, limits) VALUES ($1, $2, $3)",
                 (proposal_id, now + limits.seconds, limits.model_dump_json()),
             )
 
@@ -244,15 +235,15 @@ class ApprovalStore:
             row = db.execute(
                 "SELECT b.*, p.run_id, p.state, p.outcome FROM approval_budgets b "
                 "JOIN exact_approvals p ON p.id = b.proposal_id "
-                "WHERE p.id = ? AND p.owner = ?",
+                "WHERE p.id = $1 AND p.owner = $2",
                 (proposal_id, owner),
             ).fetchone()
             if row is None or row["state"] != "uncertain" or row["outcome"] is not None:
                 raise ExecutionHalted("execution_unavailable")
             reason, totals = self._budget_charge(db, row, owner, now, charges)
             db.execute(
-                "UPDATE approval_budgets SET steps = ?, tokens = ?, cost = ?, retries = ?, halted = ? "
-                "WHERE proposal_id = ?",
+                "UPDATE approval_budgets SET steps = $1, tokens = $2, cost = $3, retries = $4, halted = $5 "
+                "WHERE proposal_id = $6",
                 (*totals, reason, proposal_id),
             )
         if reason:
@@ -260,8 +251,8 @@ class ApprovalStore:
 
     @staticmethod
     def _budget_charge(
-        db: sqlite3.Connection,
-        row: sqlite3.Row,
+        db: Connection,
+        row: Any,
         owner: str,
         now: float,
         charges: tuple[int, ...],
@@ -274,7 +265,7 @@ class ApprovalStore:
             )
         )
         cancelled = db.execute(
-            "SELECT 1 FROM cancelled_approval_runs WHERE owner = ? AND run_id = ?",
+            "SELECT 1 FROM cancelled_approval_runs WHERE owner = $1 AND run_id = $2",
             (owner, row["run_id"]),
         ).fetchone()
         if row["halted"]:
@@ -298,14 +289,14 @@ class ApprovalStore:
         payload = json.dumps(progress, allow_nan=False)
         with self._transaction() as db:
             row = db.execute(
-                "SELECT 1 FROM exact_approvals WHERE id = ? AND owner = ? "
+                "SELECT 1 FROM exact_approvals WHERE id = $1 AND owner = $2 "
                 "AND state = 'uncertain' AND outcome IS NULL",
                 (proposal_id, owner),
             ).fetchone()
             if row is None:
                 raise ApprovalRejected("Execution unavailable")
             db.execute(
-                "INSERT INTO approval_progress VALUES (?, ?) "
+                "INSERT INTO approval_progress VALUES ($1, $2) "
                 "ON CONFLICT(proposal_id) DO UPDATE SET payload = excluded.payload",
                 (proposal_id, payload),
             )
@@ -314,12 +305,12 @@ class ApprovalStore:
         """Cancel unclaimed work; an in-flight provider action cannot be undone."""
         with self._transaction() as db:
             db.execute(
-                "INSERT OR IGNORE INTO cancelled_approval_runs VALUES (?, ?)",
+                "INSERT INTO cancelled_approval_runs VALUES ($1, $2) ON CONFLICT DO NOTHING",
                 (owner, run_id),
             )
             db.execute(
                 "UPDATE exact_approvals SET state = 'cancelled' "
-                "WHERE owner = ? AND run_id = ? AND state IN ('pending', 'approved')",
+                "WHERE owner = $1 AND run_id = $2 AND state IN ('pending', 'approved')",
                 (owner, run_id),
             )
 
@@ -339,8 +330,8 @@ class ApprovalStore:
         payload = json.dumps(outcome, allow_nan=False)
         with self._transaction() as db:
             changed = db.execute(
-                "UPDATE exact_approvals SET state = ?, outcome = ? "
-                "WHERE id = ? AND owner = ? AND state = 'uncertain' AND outcome IS NULL",
+                "UPDATE exact_approvals SET state = $1, outcome = $2 "
+                "WHERE id = $3 AND owner = $4 AND state = 'uncertain' AND outcome IS NULL",
                 (state, payload, proposal_id, owner),
             )
             if changed.rowcount != 1:
@@ -350,12 +341,12 @@ class ApprovalStore:
         """Return the latest owned execution record for a known run."""
         with self._transaction() as db:
             row = db.execute(
-                "SELECT id FROM exact_approvals WHERE owner=? AND run_id=? ORDER BY rowid DESC LIMIT 1",
+                "SELECT id FROM exact_approvals WHERE owner=$1 AND run_id=$2 AND state <> 'superseded' LIMIT 1",
                 (owner, run_id),
             ).fetchone()
         if row is None:
             raise ApprovalRejected("Run unavailable")
-        return self.inspect(owner, str(row[0]))
+        return self.inspect(owner, str(row["id"]))
 
     def inspect(self, owner: str, proposal_id: str) -> dict[str, JsonValue]:
         """Return only the authenticated owner's stored proposal and result."""
@@ -363,12 +354,12 @@ class ApprovalStore:
             row = db.execute(
                 "SELECT p.*, s.payload AS progress FROM exact_approvals p "
                 "LEFT JOIN approval_progress s ON s.proposal_id = p.id "
-                "WHERE p.id = ? AND p.owner = ?",
+                "WHERE p.id = $1 AND p.owner = $2",
                 (proposal_id, owner),
             ).fetchone()
             budget = (
                 db.execute(
-                    "SELECT * FROM approval_budgets WHERE proposal_id = ?",
+                    "SELECT * FROM approval_budgets WHERE proposal_id = $1",
                     (proposal_id,),
                 ).fetchone()
                 if row is not None

@@ -20,12 +20,12 @@ HEADERS = {"Authorization": "Bearer " + API_TOKEN}
 
 @pytest.fixture
 def host(monkeypatch: pytest.MonkeyPatch, tmp_path) -> tuple[Mock, list[float]]:
-    monkeypatch.setattr("app.hosting.prepare_runtime", lambda: API_TOKEN)
     monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
     monkeypatch.setenv("CALENDAR_RELEASE", "game-day-unit-test")
     database = tmp_path / "identity.sqlite"
     monkeypatch.setenv("IDENTITY_DATABASE", str(database))
     monkeypatch.setenv("GOOGLE_SIGNIN_CLIENT_ID", "signin-client")
+    monkeypatch.setenv("PROVIDER_OAUTH_RETURN_URL", "https://ui.example/")
     for prefix in ("GOOGLE_CALENDAR", "TRELLO_OAUTH"):
         monkeypatch.setenv(prefix + "_CLIENT_ID", "client")
         monkeypatch.setenv(prefix + "_CLIENT_SECRET", "secret")

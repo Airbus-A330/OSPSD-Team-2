@@ -74,6 +74,7 @@ def check_api(directory: Path) -> None:
                 "PROVIDER_CONNECTION_DATABASE": str(directory / "connections.sqlite"),
                 "PROVIDER_ENCRYPTION_KEY": base64.urlsafe_b64encode(b"k" * 32).decode(),
                 "GOOGLE_SIGNIN_CLIENT_ID": "synthetic-signin-client",
+                "PROVIDER_OAUTH_RETURN_URL": "https://ui.example/",
                 "GOOGLE_CALENDAR_CLIENT_ID": "synthetic-calendar-client",
                 "GOOGLE_CALENDAR_CLIENT_SECRET": "synthetic-calendar-secret",
                 "GOOGLE_CALENDAR_REDIRECT_URI": "https://app.example/connections/calendar/callback",

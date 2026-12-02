@@ -16,6 +16,17 @@ jobs:
   tests:
     runs-on: ubuntu-latest
 
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s
+          --health-timeout 5s --health-retries 10
+
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -42,3 +53,8 @@ jobs:
 
       - name: Interface contract and manual scenario checks
         run: make interface-test
+
+      - name: Verify shared PostgreSQL persistence
+        env:
+          TEST_POSTGRES_URL: postgresql://postgres:${{ github.run_id }}-${{ github.run_attempt }}@127.0.0.1:5432/postgres
+        run: uv run --locked python -m pytest -q tests/postgres_cases.py

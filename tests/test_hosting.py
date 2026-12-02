@@ -1,5 +1,6 @@
 """Credential-free deployment lifecycle and disposable authorization checks."""
 
+import base64
 import json
 import os
 from collections.abc import AsyncIterator
@@ -152,6 +153,7 @@ def test_readiness_does_not_depend_on_provider_availability(runtime, monkeypatch
     application.state.workflow_resolver = object()
     application.state.approved_execution_ready = True
     monkeypatch.setenv("GOOGLE_SIGNIN_CLIENT_ID", "signin-client")
+    monkeypatch.setenv("PROVIDER_OAUTH_RETURN_URL", "https://ui.example/")
     for prefix in ("GOOGLE_CALENDAR", "TRELLO_OAUTH"):
         monkeypatch.setenv(prefix + "_CLIENT_ID", "client")
         monkeypatch.setenv(prefix + "_CLIENT_SECRET", "secret")
@@ -384,3 +386,61 @@ def test_hosted_factory_clears_readiness_and_access_after_base_failure(
             assert application.state.ready is True
     assert application.state.ready is False
     assert application.state.api_token == ""
+
+
+@pytest.mark.parametrize(
+    "missing",
+    [
+        None,
+        "IDENTITY_DATABASE",
+        "PROVIDER_CONNECTION_DATABASE",
+        "PROVIDER_ENCRYPTION_KEY",
+        "APPROVAL_DATABASE",
+        "AGENT_STATE_DATABASE",
+        "GOOGLE_SIGNIN_CLIENT_ID",
+        "GOOGLE_CALENDAR_CLIENT_ID",
+        "GOOGLE_CALENDAR_CLIENT_SECRET",
+        "GOOGLE_CALENDAR_REDIRECT_URI",
+        "DROPBOX_APP_KEY",
+        "DROPBOX_APP_SECRET",
+        "DROPBOX_REDIRECT_URI",
+        "TRELLO_OAUTH_CLIENT_ID",
+        "TRELLO_OAUTH_CLIENT_SECRET",
+        "TRELLO_OAUTH_REDIRECT_URI",
+        "PROVIDER_OAUTH_RETURN_URL",
+    ],
+)
+def test_hosted_ms2_configuration_builds_real_stores(
+    tmp_path, monkeypatch, missing, caplog
+):
+    for key in (
+        "IDENTITY_DATABASE",
+        "PROVIDER_CONNECTION_DATABASE",
+        "APPROVAL_DATABASE",
+        "AGENT_STATE_DATABASE",
+    ):
+        monkeypatch.setenv(key, str(tmp_path / key))
+    secret = "private-synthetic-credential"
+    monkeypatch.setenv(
+        "PROVIDER_ENCRYPTION_KEY", base64.urlsafe_b64encode(b"x" * 32).decode()
+    )
+    monkeypatch.setenv("GOOGLE_SIGNIN_CLIENT_ID", "test-signin")
+    monkeypatch.setenv("PROVIDER_OAUTH_RETURN_URL", "https://ui.example/")
+    for prefix in ("GOOGLE_CALENDAR", "TRELLO_OAUTH", "DROPBOX"):
+        monkeypatch.setenv(
+            prefix + ("_APP_KEY" if prefix == "DROPBOX" else "_CLIENT_ID"),
+            "test-client",
+        )
+        monkeypatch.setenv(
+            prefix + ("_APP_SECRET" if prefix == "DROPBOX" else "_CLIENT_SECRET"),
+            secret,
+        )
+        monkeypatch.setenv(prefix + "_REDIRECT_URI", "https://api.example/callback")
+    if missing:
+        monkeypatch.delenv(missing)
+    with TestClient(create_hosted_app()) as client:
+        response = client.get("/readyz")
+        assert response.status_code == (503 if missing else 200)
+        assert response.json() == {"status": "not_ready" if missing else "ready"}
+        assert client.get("/healthz").json() == {"status": "alive"}
+        assert secret not in caplog.text + response.text

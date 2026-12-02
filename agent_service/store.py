@@ -1,8 +1,6 @@
 """Durable run storage used by the agent service."""
 
-from collections.abc import Iterator
-from contextlib import contextmanager
-from pathlib import Path
+from app.database import Connection, Target, Lock, transaction, initialize_schema
 import sqlite3
 from typing import Protocol
 
@@ -43,66 +41,57 @@ class RunStore(Protocol):
 
 
 class SQLiteRunStore:
-    """Small SQLite-backed store that survives service restarts."""
+    """Durable run store for SQLite paths or the shared PostgreSQL target."""
 
-    def __init__(self, database_path: Path) -> None:
+    def __init__(self, database_path: Target) -> None:
         self._database_path = database_path
-        database_path.parent.mkdir(parents=True, exist_ok=True)
-        database_path.touch(mode=0o600, exist_ok=True)
-        database_path.chmod(0o600)
-        with self._connection() as connection:
-            connection.execute(
-                """
-                CREATE TABLE IF NOT EXISTS agent_runs (
-                    run_id TEXT PRIMARY KEY,
-                    payload TEXT NOT NULL,
-                    cancelled INTEGER NOT NULL DEFAULT 0,
-                    finished INTEGER NOT NULL DEFAULT 0
-                )
-                """
-            )
-            connection.execute(
-                "CREATE TABLE IF NOT EXISTS agent_conversations (conversation_id TEXT PRIMARY KEY, owner TEXT NOT NULL)"
-            )
-            connection.execute(
-                "CREATE TABLE IF NOT EXISTS agent_run_owners (run_id TEXT PRIMARY KEY, owner TEXT NOT NULL)"
-            )
-            columns = {
-                row[1]
-                for row in connection.execute(
-                    "PRAGMA table_info(agent_runs)"
-                ).fetchall()
-            }
-            if "finished" not in columns:
-                connection.execute(
-                    "ALTER TABLE agent_runs ADD COLUMN finished INTEGER NOT NULL DEFAULT 0"
-                )
-                for run_id, payload in connection.execute(
-                    "SELECT run_id, payload FROM agent_runs"
-                ).fetchall():
-                    run = StoredRun.model_validate_json(payload)
-                    if run.result is not None:
-                        connection.execute(
-                            "UPDATE agent_runs SET finished = 1 WHERE run_id = ?",
-                            (run_id,),
-                        )
+        initialize_schema(database_path, self._schema)
 
-    @contextmanager
-    def _connection(self) -> Iterator[sqlite3.Connection]:
-        connection = sqlite3.connect(self._database_path, timeout=5)
-        try:
-            yield connection
-            connection.commit()
-        finally:
-            connection.close()
+    @staticmethod
+    def _schema(connection: Connection) -> None:
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS agent_runs (
+                run_id TEXT PRIMARY KEY,
+                payload TEXT NOT NULL,
+                cancelled INTEGER NOT NULL DEFAULT 0,
+                finished INTEGER NOT NULL DEFAULT 0
+            )
+            """
+        )
+        connection.execute(
+            "CREATE TABLE IF NOT EXISTS agent_conversations (conversation_id TEXT PRIMARY KEY, owner TEXT NOT NULL)"
+        )
+        connection.execute(
+            "CREATE TABLE IF NOT EXISTS agent_run_owners (run_id TEXT PRIMARY KEY, owner TEXT NOT NULL)"
+        )
+        if not isinstance(connection, sqlite3.Connection):
+            return
+        columns = {
+            row[1]
+            for row in connection.execute("PRAGMA table_info(agent_runs)").fetchall()
+        }
+        if "finished" not in columns:
+            connection.execute(
+                "ALTER TABLE agent_runs ADD COLUMN finished INTEGER NOT NULL DEFAULT 0"
+            )
+            for run_id, payload in connection.execute(
+                "SELECT run_id, payload FROM agent_runs"
+            ).fetchall():
+                run = StoredRun.model_validate_json(payload)
+                if run.result is not None:
+                    connection.execute(
+                        "UPDATE agent_runs SET finished = 1 WHERE run_id = $1",
+                        (run_id,),
+                    )
 
     def save(self, run_id: str, run: StoredRun) -> None:
         """Persist a validated run using one parameterized upsert."""
-        with self._connection() as connection:
+        with transaction(self._database_path) as connection:
             connection.execute(
                 """
                 INSERT INTO agent_runs (run_id, payload, cancelled)
-                VALUES (?, ?, ?)
+                VALUES ($1, $2, $3)
                 ON CONFLICT(run_id) DO UPDATE SET
                     payload = excluded.payload
                 """,
@@ -119,10 +108,9 @@ class SQLiteRunStore:
         existing: bool,
     ) -> bool:
         """Create an owned run only if its conversation belongs to the owner."""
-        with self._connection() as connection:
-            connection.execute("BEGIN IMMEDIATE")
+        with transaction(self._database_path, lock=Lock.RUN) as connection:
             row = connection.execute(
-                "SELECT owner FROM agent_conversations WHERE conversation_id = ?",
+                "SELECT owner FROM agent_conversations WHERE conversation_id = $1",
                 (conversation_id,),
             ).fetchone()
             if existing:
@@ -132,24 +120,24 @@ class SQLiteRunStore:
                 return False
             else:
                 connection.execute(
-                    "INSERT INTO agent_conversations VALUES (?, ?)",
+                    "INSERT INTO agent_conversations VALUES ($1, $2)",
                     (conversation_id, owner),
                 )
             connection.execute(
-                "INSERT INTO agent_runs (run_id, payload, cancelled) VALUES (?, ?, ?)",
+                "INSERT INTO agent_runs (run_id, payload, cancelled) VALUES ($1, $2, $3)",
                 (run_id, run.model_dump_json(), int(run.cancelled)),
             )
             connection.execute(
-                "INSERT INTO agent_run_owners VALUES (?, ?)", (run_id, owner)
+                "INSERT INTO agent_run_owners VALUES ($1, $2)", (run_id, owner)
             )
         return True
 
     def owns_run(self, run_id: str, owner: str) -> bool:
         """Deny access to legacy unowned runs and other users' runs."""
-        with self._connection() as connection:
+        with transaction(self._database_path) as connection:
             return (
                 connection.execute(
-                    "SELECT 1 FROM agent_run_owners WHERE run_id = ? AND owner = ?",
+                    "SELECT 1 FROM agent_run_owners WHERE run_id = $1 AND owner = $2",
                     (run_id, owner),
                 ).fetchone()
                 is not None
@@ -158,12 +146,12 @@ class SQLiteRunStore:
     def finish(self, run_id: str, run: StoredRun) -> bool:
         """Atomically let either accepted cancellation or finalization win."""
         expected_cancelled = int(run.cancelled)
-        with self._connection() as connection:
+        with transaction(self._database_path) as connection:
             cursor = connection.execute(
                 """
                 UPDATE agent_runs
-                SET payload = ?, finished = 1
-                WHERE run_id = ? AND finished = 0 AND cancelled = ?
+                SET payload = $1, finished = 1
+                WHERE run_id = $2 AND finished = 0 AND cancelled = $3
                 """,
                 (run.model_dump_json(), run_id, expected_cancelled),
             )
@@ -171,9 +159,9 @@ class SQLiteRunStore:
 
     def load(self, run_id: str) -> StoredRun | None:
         """Load and revalidate a persisted run."""
-        with self._connection() as connection:
+        with transaction(self._database_path) as connection:
             row = connection.execute(
-                "SELECT payload, cancelled FROM agent_runs WHERE run_id = ?", (run_id,)
+                "SELECT payload, cancelled FROM agent_runs WHERE run_id = $1", (run_id,)
             ).fetchone()
         if row is None:
             return None
@@ -184,19 +172,19 @@ class SQLiteRunStore:
 
     def cancel(self, run_id: str) -> bool:
         """Atomically accept cancellation only while the run remains active."""
-        with self._connection() as connection:
+        with transaction(self._database_path) as connection:
             cursor = connection.execute(
                 """
                 UPDATE agent_runs
                 SET cancelled = 1
-                WHERE run_id = ? AND finished = 0
+                WHERE run_id = $1 AND finished = 0
                 """,
                 (run_id,),
             )
             if cursor.rowcount == 1:
                 return True
             row = connection.execute(
-                "SELECT payload, cancelled FROM agent_runs WHERE run_id = ?", (run_id,)
+                "SELECT payload, cancelled FROM agent_runs WHERE run_id = $1", (run_id,)
             ).fetchone()
             if row is None:
                 return False
@@ -209,7 +197,7 @@ class SQLiteRunStore:
                 """
                 UPDATE agent_runs
                 SET cancelled = 1
-                WHERE run_id = ? AND finished = 1 AND cancelled = 0
+                WHERE run_id = $1 AND finished = 1 AND cancelled = 0
                 """,
                 (run_id,),
             )
@@ -217,8 +205,8 @@ class SQLiteRunStore:
 
     def is_cancelled(self, run_id: str) -> bool:
         """Check cancellation at each model/tool boundary."""
-        with self._connection() as connection:
+        with transaction(self._database_path) as connection:
             row = connection.execute(
-                "SELECT cancelled FROM agent_runs WHERE run_id = ?", (run_id,)
+                "SELECT cancelled FROM agent_runs WHERE run_id = $1", (run_id,)
             ).fetchone()
         return bool(row[0]) if row is not None else False

@@ -2,6 +2,12 @@
 # Never put credentials here. A template is not a provisioned environment.
 previews:
   generation: "off"
+databases:
+  - name: ospsd-team-2-ms2-db
+    plan: free
+    region: ohio
+    postgresMajorVersion: "16"
+    ipAllowList: []
 services:
   - type: web
     name: ospsd-team-2-calendar
@@ -15,33 +21,77 @@ services:
     envVars:
       - key: PORT
         value: "10000"
-      - key: GOOGLE_CALENDAR_NONINTERACTIVE
-        value: "1"
-      - key: GOOGLE_CALENDAR_TOKEN_FILE
-        value: /var/data/token.json
-      - key: GOOGLE_CALENDAR_ID
+      - key: SERVICE_ROLE
+        value: api
+      - key: GOOGLE_SIGNIN_CLIENT_ID
         sync: false
-      - key: GOOGLE_CALENDAR_TOKEN_JSON
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ospsd-team-2-ms2-db
+          property: connectionString
+      - key: PROVIDER_ENCRYPTION_KEY
         sync: false
-      - key: CALENDAR_API_TOKEN
+      - key: GOOGLE_CALENDAR_CLIENT_ID
         sync: false
-      - key: WORKFLOW_IMPLEMENTATION
-        value: configured
-      - key: CALENDAR_IMPLEMENTATION
-        value: team2
-      - key: STORAGE_IMPLEMENTATION
-        value: team3
-      - key: ISSUE_TRACKER_IMPLEMENTATION
-        value: team4-trello
+      - key: GOOGLE_CALENDAR_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_CALENDAR_REDIRECT_URI
+        sync: false
       - key: DROPBOX_APP_KEY
         sync: false
       - key: DROPBOX_APP_SECRET
         sync: false
-      - key: DROPBOX_REFRESH_TOKEN
+      - key: DROPBOX_REDIRECT_URI
         sync: false
-      - key: TRELLO_API_KEY
+      - key: TRELLO_OAUTH_CLIENT_ID
         sync: false
-      - key: TRELLO_TOKEN
+      - key: TRELLO_OAUTH_CLIENT_SECRET
         sync: false
-      - key: TRELLO_LIST_ID
+      - key: TRELLO_OAUTH_REDIRECT_URI
+        sync: false
+      - key: PROVIDER_OAUTH_RETURN_URL
+        sync: false
+      - key: TRELLO_OAUTH_SCOPES
+        value: "read:member:trello read:board:trello write:card:trello offline_access"
+  - type: web
+    name: ospsd-team-2-agent
+    runtime: image
+    image:
+      url: __IMAGE_DIGEST_REF__
+    plan: free
+    region: ohio
+    healthCheckPath: /healthz
+    envVars:
+      - key: SERVICE_ROLE
+        value: agent
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ospsd-team-2-ms2-db
+          property: connectionString
+      - key: AGENT_API_BASE_URL
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: AGENT_MODEL
+        sync: false
+  - type: web
+    name: ospsd-team-2-ui
+    runtime: image
+    image:
+      url: __IMAGE_DIGEST_REF__
+    plan: free
+    region: ohio
+    healthCheckPath: /
+    envVars:
+      - key: SERVICE_ROLE
+        value: ui
+      - key: INTERFACE_SECURE_COOKIE
+        value: "1"
+      - key: INTERFACE_API_URL
+        sync: false
+      - key: INTERFACE_AGENT_URL
+        sync: false
+      - key: INTERFACE_ALLOWED_HOSTS
+        sync: false
+      - key: GOOGLE_SIGNIN_CLIENT_ID
         sync: false

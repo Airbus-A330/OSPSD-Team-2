@@ -5,8 +5,8 @@ never attempt interactive Google authorization or probe Google for readiness.
 """
 
 import json
+import logging
 import os
-import secrets
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -14,8 +14,9 @@ from pathlib import Path
 from fastapi import FastAPI
 from google.oauth2.credentials import Credentials
 from starlette.responses import JSONResponse
-from starlette.types import ASGIApp, Receive, Scope, Send
 
+from app.database import DATABASE_ERRORS, Postgres, transaction
+from app.connection_http import authorization_return_url
 from app.credential_store import write_token_atomically
 from app.google_calendar import GOOGLE_CALENDAR_SCOPES
 from app.main import create_app
@@ -27,7 +28,7 @@ class StartupConfigurationError(RuntimeError):
 
 
 def prepare_runtime() -> str:
-    """Validate runtime inputs and initialize the disposable OAuth token cache.
+    """Initialize the legacy single-account cache for explicit compatibility callers.
 
     No network request is made. Actual authorization and provider availability
     are checked by the post-deploy smoke test, not the platform health probe.
@@ -79,46 +80,53 @@ def prepare_runtime() -> str:
     return api_token
 
 
-class HostedAccess:
-    """Require a runtime bearer token except for process-health probes."""
-
-    def __init__(self, app: ASGIApp, *, application: FastAPI) -> None:
-        self.app = app
-        self.application = application
-
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "http" and not (
-            scope["path"] in ("/healthz", "/readyz")
-            and scope["method"] in ("GET", "HEAD")
-        ):
-            expected = getattr(self.application.state, "api_token", "")
-            supplied = dict(scope["headers"]).get(b"authorization", b"")
-            if not expected or not secrets.compare_digest(
-                supplied, f"Bearer {expected}".encode("ascii")
-            ):
-                response = JSONResponse(
-                    {
-                        "error": {
-                            "code": "access_denied",
-                            "message": "Deployment access denied",
-                            "retryable": False,
-                        }
-                    },
-                    status_code=403,
-                )
-                await response(scope, receive, send)
-                return
-        await self.app(scope, receive, send)
-
-
-def _provider_authorization_configured() -> bool:
-    """Check required OAuth application settings without contacting providers."""
+def _missing_capabilities(app: FastAPI) -> list[str]:
+    """Report fixed configuration labels only; probes never contact providers."""
+    missing = [
+        name
+        for name in (
+            "identity_store",
+            "connection_store",
+            "oauth_states",
+            "workflow_resolver",
+            "approved_execution_ready",
+        )
+        if not getattr(app.state, name, None)
+    ]
+    if not os.getenv("GOOGLE_SIGNIN_CLIENT_ID", "").strip():
+        missing.append("GOOGLE_SIGNIN_CLIENT_ID")
     try:
-        for provider in ("calendar", "storage", "issue_tracker"):
+        if authorization_return_url() == "/":
+            missing.append("PROVIDER_OAUTH_RETURN_URL")
+    except ValueError:
+        missing.append("PROVIDER_OAUTH_RETURN_URL")
+    for provider in ("calendar", "storage", "issue_tracker"):
+        try:
             ProviderOAuth(provider)
-    except OAuthError:
-        return False
-    return True
+        except (OAuthError, ValueError):
+            missing.append(provider + "_oauth")
+    target = getattr(app.state, "shared_database", None)
+    if isinstance(target, Postgres):
+        try:
+            with transaction(target) as db:
+                # Verify access to every required store, without reading user data.
+                db.execute(
+                    """SELECT 1 FROM users
+                    UNION ALL SELECT 1 FROM sessions
+                    UNION ALL SELECT 1 FROM provider_connections
+                    UNION ALL SELECT 1 FROM connection_sets
+                    UNION ALL SELECT 1 FROM oauth_attempts
+                    UNION ALL SELECT 1 FROM exact_approvals
+                    UNION ALL SELECT 1 FROM approval_budgets
+                    UNION ALL SELECT 1 FROM approval_progress
+                    UNION ALL SELECT 1 FROM cancelled_approval_runs
+                    UNION ALL SELECT 1 FROM agent_runs
+                    UNION ALL SELECT 1 FROM agent_run_owners
+                    UNION ALL SELECT 1 FROM agent_conversations LIMIT 0"""
+                )
+        except DATABASE_ERRORS:
+            missing.append("DATABASE_URL")
+    return missing
 
 
 def create_hosted_app() -> FastAPI:
@@ -134,6 +142,11 @@ def create_hosted_app() -> FastAPI:
             # Preserve base startup/shutdown (including telemetry) and any
             # lifespan state that the base factory exposes to requests.
             async with base_lifespan(app) as state:
+                missing = _missing_capabilities(app)
+                if missing:
+                    logging.getLogger(__name__).warning(
+                        "Hosted API configuration incomplete: %s", ", ".join(missing)
+                    )
                 app.state.ready = True
                 try:
                     yield state if state is not None else {}
@@ -150,17 +163,8 @@ def create_hosted_app() -> FastAPI:
         return {"status": "alive"}
 
     @application.get("/readyz", include_in_schema=False)
-    async def ready() -> JSONResponse:
-        is_ready = (
-            application.state.ready
-            and getattr(application.state, "identity_store", None) is not None
-            and bool(os.getenv("GOOGLE_SIGNIN_CLIENT_ID", "").strip())
-            and getattr(application.state, "connection_store", None) is not None
-            and getattr(application.state, "oauth_states", None) is not None
-            and getattr(application.state, "workflow_resolver", None) is not None
-            and getattr(application.state, "approved_execution_ready", False)
-            and _provider_authorization_configured()
-        )
+    def ready() -> JSONResponse:
+        is_ready = application.state.ready and not _missing_capabilities(application)
         return JSONResponse(
             {"status": "ready" if is_ready else "not_ready"},
             status_code=200 if is_ready else 503,

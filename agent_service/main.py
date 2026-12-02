@@ -20,6 +20,7 @@ from agent_service.approvals import (
     HttpProposalRegistrar,
     ProposalRegistrar,
 )
+from app.database import configured_database, production_database
 from app.identity import IdentityStore
 from app.identity_http import identity
 from app.rate_limits import install_limits
@@ -88,7 +89,9 @@ def build_agent_service() -> AgentService:
         )
     except ValueError as error:
         raise AgentConfigurationError(str(error)) from None
-    database = Path(os.getenv("AGENT_STATE_DATABASE", ".agent-state/agent.sqlite3"))
+    database = configured_database(
+        "AGENT_STATE_DATABASE", production_database()
+    ) or Path(".agent-state/agent.sqlite3")
     return AgentService(
         model=model,
         tools=ToolRegistry(api),
@@ -106,9 +109,9 @@ def create_agent_app(
     """Create the standalone agent HTTP service with injectable controlled behavior."""
     application = FastAPI(title="Team 2 Agent Service")
     install_limits(application)
-    database = os.getenv("IDENTITY_DATABASE")
+    database = configured_database("IDENTITY_DATABASE", production_database())
     application.state.identity_store = identity_store or (
-        IdentityStore(Path(database)) if database else None
+        IdentityStore(database) if database else None
     )
 
     @contextmanager

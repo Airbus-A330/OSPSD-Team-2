@@ -10,7 +10,7 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev --no-editable
 
 FROM python:3.12-slim-bookworm@sha256:935c3c5b12357a7e10caa9c1e6ca5692344d97cf229832ef584be2cec9fc03df AS runtime
-# Writable runtime state directory; deployments mount durable storage here.
+# Local SQLite previews can mount this directory. Hosted state lives in Postgres.
 RUN groupadd --gid 10001 calendar && useradd --uid 10001 --gid calendar --no-create-home calendar && mkdir -p /var/data && chown calendar:calendar /var/data
 WORKDIR /app
 COPY --from=dependencies /app/.venv /app/.venv
@@ -21,5 +21,5 @@ ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 POR
 USER 10001:10001
 EXPOSE 10000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 CMD python -c "import urllib.request; from app.container_runtime import runtime_settings; _, port, path = runtime_settings(); urllib.request.urlopen('http://127.0.0.1:' + str(port) + path, timeout=3)"
-# API stays the default. Agent/UI are separate opt-in local preview processes.
+# The same image starts one API, agent or UI process per service.
 CMD ["python", "-m", "app.container_runtime"]

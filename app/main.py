@@ -1,12 +1,12 @@
 """FastAPI application entry point for the Calendar service."""
 
 from calendar_contract import CalendarError
+from app.database import configured_database, production_database
 import base64
 import os
 from collections.abc import Callable
 from collections.abc import Iterator
 from contextlib import AbstractContextManager
-from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, Request
 from fastapi.exceptions import RequestValidationError
@@ -70,21 +70,21 @@ def create_app(
     application.state.allow_test_credential_registration = (
         allow_test_credential_registration
     )
-    database = os.getenv("IDENTITY_DATABASE")
-    application.state.identity_store = (
-        IdentityStore(Path(database)) if database else None
-    )
-    connection_database = os.getenv("PROVIDER_CONNECTION_DATABASE")
+    shared = production_database()
+    application.state.shared_database = shared
+    database = configured_database("IDENTITY_DATABASE", shared)
+    application.state.identity_store = IdentityStore(database) if database else None
+    connection_database = configured_database("PROVIDER_CONNECTION_DATABASE", shared)
     encoded_key = os.getenv("PROVIDER_ENCRYPTION_KEY")
     if connections is None and connection_database and encoded_key:
         key = base64.b64decode(encoded_key, altchars=b"-_", validate=True)
         if len(key) != 32:
             raise ValueError("PROVIDER_ENCRYPTION_KEY must encode 32 bytes")
-        connections = ProviderConnectionStore(Path(connection_database), key)
+        connections = ProviderConnectionStore(connection_database, key)
     application.state.connection_store = connections
     if oauth_states is None and connection_database and encoded_key:
         oauth_states = OAuthStateStore(
-            Path(connection_database),
+            connection_database,
             base64.b64decode(encoded_key, altchars=b"-_", validate=True),
         )
     application.state.oauth_states = oauth_states
@@ -98,13 +98,14 @@ def create_app(
             issue_builder=issue_builder or user_trello_issue_creator,
         )
 
-    approval_path = os.getenv("APPROVAL_DATABASE")
+    approval_path = configured_database("APPROVAL_DATABASE", shared)
     if approval_store is None and approval_path:
-        approval_store = ApprovalStore(Path(approval_path))
-    if owns_run is None and os.getenv("AGENT_STATE_DATABASE"):
+        approval_store = ApprovalStore(approval_path)
+    run_database = configured_database("AGENT_STATE_DATABASE", shared)
+    if owns_run is None and run_database:
         from agent_service.store import SQLiteRunStore
 
-        run_store = SQLiteRunStore(Path(os.environ["AGENT_STATE_DATABASE"]))
+        run_store = SQLiteRunStore(run_database)
 
         def persisted_run_owner(owner: str, run_id: str) -> bool:
             return run_store.owns_run(run_id, owner)

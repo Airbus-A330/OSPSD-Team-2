@@ -3,9 +3,8 @@
 from dataclasses import dataclass, field
 import hashlib
 import secrets
-import sqlite3
 import time
-from pathlib import Path
+from app.database import Connection, Target, transaction, initialize_schema
 from uuid import uuid4
 
 from google.auth.transport import requests as google_requests
@@ -23,39 +22,42 @@ class Session:
 class IdentityStore:
     """Persist stable Google identities and hashed revocable sessions."""
 
-    def __init__(self, database: Path) -> None:
+    def __init__(self, database: Target) -> None:
         self._database = database
-        database.parent.mkdir(parents=True, exist_ok=True)
-        with sqlite3.connect(database) as connection:
-            connection.executescript(
-                """
-                CREATE TABLE IF NOT EXISTS users (
-                    user_id TEXT PRIMARY KEY, google_subject TEXT UNIQUE NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS sessions (
-                    token_hash BLOB PRIMARY KEY, user_id TEXT NOT NULL,
-                    expires_at INTEGER NOT NULL,
-                    FOREIGN KEY (user_id) REFERENCES users(user_id)
-                );
-                """
-            )
+        initialize_schema(database, self._schema)
+
+    @staticmethod
+    def _schema(connection: Connection) -> None:
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS users (
+                user_id TEXT PRIMARY KEY, google_subject TEXT UNIQUE NOT NULL
+            )"""
+        )
+        connection.execute("""CREATE TABLE IF NOT EXISTS sessions (
+                token_hash BYTEA PRIMARY KEY, user_id TEXT NOT NULL,
+                expires_at BIGINT NOT NULL,
+                FOREIGN KEY (user_id) REFERENCES users(user_id)
+            );
+            """)
 
     def create_session(self, subject: str, *, expires_at: int) -> Session:
         """Create a session after the caller has verified the Google subject."""
         if not subject or expires_at <= int(time.time()):
             raise ValueError("Invalid subject or session expiration")
         token = secrets.token_urlsafe(32)
-        with sqlite3.connect(self._database) as connection:
+        with transaction(self._database) as connection:
             connection.execute(
-                "INSERT OR IGNORE INTO users VALUES (?, ?)", (uuid4().hex, subject)
+                "INSERT INTO users VALUES ($1, $2) ON CONFLICT (google_subject) DO NOTHING",
+                (uuid4().hex, subject),
             )
             row = connection.execute(
-                "SELECT user_id FROM users WHERE google_subject = ?", (subject,)
+                "SELECT user_id FROM users WHERE google_subject = $1", (subject,)
             ).fetchone()
             if row is None:
                 raise RuntimeError("Failed to create user")
             connection.execute(
-                "INSERT INTO sessions VALUES (?, ?, ?)",
+                "INSERT INTO sessions VALUES ($1, $2, $3)",
                 (self._digest(token), row[0], expires_at),
             )
         return Session(token=token, expires_at=expires_at)
@@ -68,9 +70,9 @@ class IdentityStore:
         """Resolve an unexpired session to its stable internal user ID."""
         if not token or len(token) > 256:
             return None
-        with sqlite3.connect(self._database) as connection:
+        with transaction(self._database) as connection:
             row = connection.execute(
-                "SELECT user_id FROM sessions WHERE token_hash = ? AND expires_at > ?",
+                "SELECT user_id FROM sessions WHERE token_hash = $1 AND expires_at > $2",
                 (self._digest(token), int(time.time()) if now is None else now),
             ).fetchone()
         return str(row[0]) if row else None
@@ -79,9 +81,9 @@ class IdentityStore:
         """Revoke a session immediately, including across process restarts."""
         if not token or len(token) > 256:
             return
-        with sqlite3.connect(self._database) as connection:
+        with transaction(self._database) as connection:
             connection.execute(
-                "DELETE FROM sessions WHERE token_hash = ?", (self._digest(token),)
+                "DELETE FROM sessions WHERE token_hash = $1", (self._digest(token),)
             )
 
 

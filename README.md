@@ -184,8 +184,7 @@ The service has been deployed through the documented Delivery workflow. Leon Liu
 owns the direct Render account; routine team deployments use the protected GitHub
 workflow without sharing his provider credentials. Nicolas Ollivier independently
 tested the application against the Render-hosted build.
-The Blueprint selects Render Free with no persistent disk. OAuth configuration
-is supplied at runtime and restores a disposable token cache on each start.
+For MS2 the Blueprint selects three Free web services and a shared Render PostgreSQL database. OAuth application credentials are supplied at runtime and per-user grants remain encrypted across web-service restarts.
 See the deployment guide for cold-start limits and the protected ownership and
 GitHub/CD access model.
 
@@ -709,8 +708,7 @@ A more complicated design should solve a concrete problem.
 ### MS2 container preview
 
 [Shared image and local three-service startup](docs/MS2_CONTAINER_PREVIEW.md)
-documents API/agent/UI packaging and the remaining identity/approval gates
-before cloud release. Existing Render Delivery continues to deploy the API.
+documents the local SQLite stack. The [MS2 Render runbook](docs/HW3_DEPLOYMENT.md#ms2-release-configuration) uses a separate API, agent and UI with managed PostgreSQL shared by the first two services.
 
 # License
 

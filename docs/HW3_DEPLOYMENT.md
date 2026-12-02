@@ -1,5 +1,37 @@
 # HW3 deployment and verification
 
+## MS2 release configuration
+
+Delivery updates the image of the existing API service. The operator must apply the environment settings to that service separately. The [Blueprint](../infra/render.template.yaml) provisions three web services at the same immutable image digest and one managed PostgreSQL 16 database. Secret values belong in protected runtime configuration.
+
+| API inputs | Operator setup |
+| --- | --- |
+| `DATABASE_URL` | Blueprint injects the same internal database connection string into API and agent. Local development retains the four SQLite paths when this variable is absent. |
+| `PROVIDER_ENCRYPTION_KEY` | Stable base64-encoded 32-byte key, held separately from the data and backups. |
+| `GOOGLE_SIGNIN_CLIENT_ID` | Web client registered for the exact HTTPS UI origin. The UI uses the same public ID. |
+| `GOOGLE_CALENDAR_CLIENT_ID`, `GOOGLE_CALENDAR_CLIENT_SECRET`, `GOOGLE_CALENDAR_REDIRECT_URI` | Register the API HTTPS callback at `/connections/calendar/callback`. |
+| `DROPBOX_APP_KEY`, `DROPBOX_APP_SECRET`, `DROPBOX_REDIRECT_URI` | Register the API HTTPS callback at `/connections/storage/callback`. |
+| `TRELLO_OAUTH_CLIENT_ID`, `TRELLO_OAUTH_CLIENT_SECRET`, `TRELLO_OAUTH_REDIRECT_URI`, `TRELLO_OAUTH_SCOPES` | Register `/connections/issue_tracker/callback`. The Blueprint sets the application's scopes including offline access. |
+| `PROVIDER_OAUTH_RETURN_URL` | Registered flow returns the browser to this UI HTTPS destination after the provider callback. |
+
+Startup logs identify unavailable capability names. `/healthz` reports process liveness. `/readyz` returns 503 until the stores, resolver, approval execution, sign-in and provider configuration are available. Neither probe contacts providers. MS2 authenticates real user sessions and constructs clients from owner-bound grants. The legacy single-account cache initializer and global bearer middleware do not belong on this request path.
+
+### Deploy the three roles
+
+1. Publish the verified image through the release process. Render the template with `python scripts/render_blueprint.py --image REGISTRY/IMAGE@sha256:DIGEST` and apply that materialized YAML in the intended workspace. Reconcile the existing API service by name and confirm the single Free database and three Free web services in the plan.
+2. Use the actual assigned HTTPS origins. Set the agent's `AGENT_API_BASE_URL`, `OPENAI_API_KEY` and `AGENT_MODEL`. The existing step, time, token and retry limits still apply. Set the UI's `INTERFACE_API_URL`, `INTERFACE_AGENT_URL`, `INTERFACE_ALLOWED_HOSTS` (UI hostname and 127.0.0.1 for the image's loopback health check), and `GOOGLE_SIGNIN_CLIENT_ID`. The Blueprint enables secure UI cookies. Only the API needs the provider app secrets and grant encryption key. Keep the UI free of database credentials.
+3. Complete the API inputs above. Register the UI origin for Google sign-in and the exact API callbacks with each provider. Use a stable encryption key across restarts. Leave `MS2_LOCAL_PREVIEW` unset for deployed roles.
+4. Start with an empty database. Store schemas initialize transactionally and concurrently under an advisory lock. Onboard the course test users again. Local SQLite demo data stays local. Confirm the target contains no existing user data requiring migration before switching an existing deployment.
+5. Record the three deployed URLs and matching image digest. Warm the free services, then check API `/healthz` and `/readyz`, agent `/healthz`, and the UI home page. Open the UI as a real user, sign in, connect the three providers, submit S1, review the exact action, approve, confirm all three artifacts, and use the same session for the S2 read of the run's Calendar event. Retain sanitized run and proposal IDs, responses, provider references and cleanup. Restart the API and agent and verify the same user can read the existing run.
+
+The Managed Free PostgreSQL database is intended for this course launch/demo period. Render currently limits a free database to 30 days. Review its expiry against grading and the team's 2026-12-16 teardown review. Export any required backup and preserve the encryption key separately before expiry or teardown. [Render Free service limits](https://render.com/docs/free#free-render-postgres)
+
+For Delivery, set GitHub variables `RENDER_SERVICE_ID`, `CALENDAR_BASE_URL` and protected secrets `RENDER_API_KEY`, `MS2_SMOKE_SESSION_TOKEN`. Use a current application session for a dedicated smoke user with a connected disposable Calendar. The one-hour session and its connection must survive replacement of the API instance. Keep the session valid through deployment, CRUD and cleanup. A static MS1 application token cannot authenticate an MS2 user. Check `delivery.json` for image, deploy ID, platform status, failure stage and smoke/cleanup outcomes before tagging.
+
+## Historical Milestone 1 procedure and evidence
+
+The rest of this document describes the MS1 deployment, its shared credentials and the evidence collected at that time.
+
 Status: the Milestone 1 composition, package integrations, deployment
 configuration, controlled verification, and provider-specific checks described
 below are complete. The evidence ledger distinguishes those results from the

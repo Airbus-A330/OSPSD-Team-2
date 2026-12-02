@@ -3,9 +3,8 @@
 from dataclasses import dataclass, field
 import hashlib
 import os
-from pathlib import Path
+from app.database import Connection, Target, transaction, initialize_schema
 import secrets
-import sqlite3
 import time
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -23,15 +22,18 @@ class OAuthAttempt:
 class OAuthStateStore:
     """Store short-lived OAuth attempts with atomic single-use consumption."""
 
-    def __init__(self, database: Path, key: bytes) -> None:
+    def __init__(self, database: Target, key: bytes) -> None:
         self._database = database
         self._cipher = AESGCM(key)
-        with sqlite3.connect(database) as db:
-            db.execute("""CREATE TABLE IF NOT EXISTS oauth_attempts (
-                state_hash BLOB PRIMARY KEY, owner TEXT NOT NULL, provider TEXT NOT NULL,
-                created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
-                nonce BLOB NOT NULL, verifier BLOB NOT NULL
-            )""")
+        initialize_schema(database, self._schema)
+
+    @staticmethod
+    def _schema(db: Connection) -> None:
+        db.execute("""CREATE TABLE IF NOT EXISTS oauth_attempts (
+            state_hash BYTEA PRIMARY KEY, owner TEXT NOT NULL, provider TEXT NOT NULL,
+            created_at BIGINT NOT NULL, expires_at BIGINT NOT NULL,
+            nonce BYTEA NOT NULL, verifier BYTEA NOT NULL
+        )""")
 
     def create(
         self, owner: str, provider: str, *, now: int | None = None
@@ -45,10 +47,10 @@ class OAuthStateStore:
         digest = hashlib.sha256(state.encode()).digest()
         nonce = os.urandom(12)
         encrypted = self._cipher.encrypt(nonce, verifier.encode(), digest)
-        with sqlite3.connect(self._database) as db:
-            db.execute("DELETE FROM oauth_attempts WHERE expires_at <= ?", (current,))
+        with transaction(self._database) as db:
+            db.execute("DELETE FROM oauth_attempts WHERE expires_at <= $1", (current,))
             db.execute(
-                "INSERT INTO oauth_attempts VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO oauth_attempts VALUES ($1, $2, $3, $4, $5, $6, $7)",
                 (digest, owner, provider, current, current + 300, nonce, encrypted),
             )
         return state, verifier
@@ -61,14 +63,12 @@ class OAuthStateStore:
             raise ValueError("Invalid authorization attempt")
         current = int(time.time()) if now is None else now
         digest = hashlib.sha256(state.encode()).digest()
-        with sqlite3.connect(self._database) as db:
-            db.execute("BEGIN IMMEDIATE")
+        with transaction(self._database) as db:
             row = db.execute(
-                "SELECT owner, provider, expires_at, nonce, verifier FROM oauth_attempts WHERE state_hash=?",
-                (digest,),
+                "DELETE FROM oauth_attempts WHERE state_hash=$1 AND provider=$2 AND expires_at>$3 RETURNING owner, nonce, verifier",
+                (digest, provider, current),
             ).fetchone()
-            if row is None or row[1] != provider or row[2] <= current:
+            if row is None:
                 raise ValueError("Invalid authorization attempt")
-            db.execute("DELETE FROM oauth_attempts WHERE state_hash=?", (digest,))
-        verifier = self._cipher.decrypt(row[3], row[4], digest).decode()
-        return OAuthAttempt(row[0], row[1], verifier)
+        verifier = self._cipher.decrypt(row[1], row[2], digest).decode()
+        return OAuthAttempt(row[0], provider, verifier)

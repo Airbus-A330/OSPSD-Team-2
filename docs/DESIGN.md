@@ -108,7 +108,7 @@ The service enforces step, elapsed-time, token, available-cost, cancellation,
 and tool-output limits in deterministic code. Unknown tools and malformed
 arguments never reach the API. SQLite implements the development `RunStore` and
 persists stopped runs, proposals, sanitized traces, and cancellation across
-process restarts. It is not the final multi-user persistence or identity layer.
+process restarts. Deployment uses the same store operations against shared PostgreSQL.
 Configuration, operation details, and evidence limits are documented in
 [AGENT.md](AGENT.md).
 
@@ -148,8 +148,7 @@ multiple workers do not share counters.
 
 The development API exchanges a verified Google ID token for a hashed, expiring,
 revocable bearer session in SQLite and validates that session on protected API
-and agent routes. `IDENTITY_DATABASE` must name a durable database accessible to
-both services; `GOOGLE_SIGNIN_CLIENT_ID` is the expected Google token audience.
+and agent routes. The deployed API and agent resolve sessions and run ownership through the same PostgreSQL `DATABASE_URL`. Local SQLite uses `IDENTITY_DATABASE` and `AGENT_STATE_DATABASE` on the shared volume; `GOOGLE_SIGNIN_CLIENT_ID` is the expected Google token audience.
 Agent runs and their conversation IDs are owner-scoped; legacy unowned runs are
 inaccessible over HTTP. The approved execution API checks run ownership and
 stores owner-scoped exact actions and approvals, including the connection set.

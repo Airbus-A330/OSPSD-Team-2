@@ -1,7 +1,7 @@
 """Owner-scoped encrypted persistence for provider credentials."""
 
 from dataclasses import dataclass, field
-from pathlib import Path
+from app.database import Connection, Target, Lock, transaction, initialize_schema
 import os
 import json
 import sqlite3
@@ -43,45 +43,51 @@ def connection_needs_attention(provider: str, connection: ProviderConnection) ->
 class ProviderConnectionStore:
     """Persist encrypted connections with a key supplied outside the database."""
 
-    def __init__(self, database: Path, key: bytes) -> None:
+    def __init__(self, database: Target, key: bytes) -> None:
         self._database = database
         self._cipher = AESGCM(key)
-        with sqlite3.connect(self._database) as connection:
+        initialize_schema(database, self._schema)
+
+    @staticmethod
+    def _schema(connection: Connection) -> None:
+        connection.execute(
+            """CREATE TABLE IF NOT EXISTS provider_connections (
+                owner TEXT NOT NULL,
+                provider TEXT NOT NULL,
+                account_id TEXT NOT NULL,
+                scopes TEXT NOT NULL,
+                expires_at BIGINT,
+                nonce BYTEA NOT NULL,
+                credential BYTEA NOT NULL,
+                status TEXT NOT NULL DEFAULT 'connected',
+                PRIMARY KEY (owner, provider)
+            )"""
+        )
+        connection.execute(
+            "CREATE TABLE IF NOT EXISTS connection_sets (set_id TEXT PRIMARY KEY, owner TEXT NOT NULL UNIQUE)"
+        )
+        if not isinstance(connection, sqlite3.Connection):
+            return
+        columns = {
+            row[1]
+            for row in connection.execute("PRAGMA table_info(provider_connections)")
+        }
+        if "status" not in columns:
             connection.execute(
-                """CREATE TABLE IF NOT EXISTS provider_connections (
-                    owner TEXT NOT NULL,
-                    provider TEXT NOT NULL,
-                    account_id TEXT NOT NULL,
-                    scopes TEXT NOT NULL,
-                    expires_at INTEGER,
-                    nonce BLOB NOT NULL,
-                    credential BLOB NOT NULL,
-                    PRIMARY KEY (owner, provider)
-                )"""
+                "ALTER TABLE provider_connections ADD COLUMN status TEXT NOT NULL DEFAULT 'connected'"
             )
-            connection.execute(
-                "CREATE TABLE IF NOT EXISTS connection_sets (set_id TEXT PRIMARY KEY, owner TEXT NOT NULL UNIQUE)"
-            )
-            columns = {
-                row[1]
-                for row in connection.execute("PRAGMA table_info(provider_connections)")
-            }
-            if "status" not in columns:
-                connection.execute(
-                    "ALTER TABLE provider_connections ADD COLUMN status TEXT NOT NULL DEFAULT 'connected'"
-                )
 
     def connection_set(self, owner: str) -> str:
         """Return the current set ID, which changes whenever connections change."""
         if not owner:
             raise ValueError("Owner is required")
-        with sqlite3.connect(self._database) as connection:
+        with transaction(self._database, lock=Lock.PROVIDER) as connection:
             connection.execute(
-                "INSERT OR IGNORE INTO connection_sets VALUES (?, ?)",
+                "INSERT INTO connection_sets VALUES ($1, $2) ON CONFLICT (owner) DO NOTHING",
                 (uuid4().hex, owner),
             )
             row = connection.execute(
-                "SELECT set_id FROM connection_sets WHERE owner = ?", (owner,)
+                "SELECT set_id FROM connection_sets WHERE owner = $1", (owner,)
             ).fetchone()
         if row is None:
             raise RuntimeError("Connection set could not be created")
@@ -89,9 +95,9 @@ class ProviderConnectionStore:
 
     def permission(self, owner: str, connection_set_id: str) -> bool:
         """Check ownership of a connection set without revealing its contents."""
-        with sqlite3.connect(self._database) as connection:
+        with transaction(self._database) as connection:
             row = connection.execute(
-                "SELECT 1 FROM connection_sets WHERE owner = ? AND set_id = ?",
+                "SELECT 1 FROM connection_sets WHERE owner = $1 AND set_id = $2",
                 (owner, connection_set_id),
             ).fetchone()
         return row is not None
@@ -107,11 +113,11 @@ class ProviderConnectionStore:
         associated_data = self._associated_data(owner, provider)
         nonce = os.urandom(12)
         ciphertext = self._cipher.encrypt(nonce, value.credential, associated_data)
-        with sqlite3.connect(self._database) as connection:
+        with transaction(self._database, lock=Lock.PROVIDER) as connection:
             connection.execute(
                 """INSERT INTO provider_connections
                    (owner, provider, account_id, scopes, expires_at, nonce, credential)
-                   VALUES (?, ?, ?, ?, ?, ?, ?)
+                   VALUES ($1, $2, $3, $4, $5, $6, $7)
                    ON CONFLICT(owner, provider) DO UPDATE SET
                      account_id=excluded.account_id, scopes=excluded.scopes,
                      expires_at=excluded.expires_at, nonce=excluded.nonce,
@@ -127,17 +133,17 @@ class ProviderConnectionStore:
                 ),
             )
             connection.execute(
-                "UPDATE connection_sets SET set_id = ? WHERE owner = ?",
+                "UPDATE connection_sets SET set_id = $1 WHERE owner = $2",
                 (uuid4().hex, owner),
             )
 
     def get(self, owner: str, provider: str) -> ProviderConnection | None:
         """Return only the requested owner's connection, if connected."""
         associated_data = self._associated_data(owner, provider)
-        with sqlite3.connect(self._database) as connection:
+        with transaction(self._database) as connection:
             row = connection.execute(
                 """SELECT account_id, scopes, expires_at, nonce, credential, status
-                   FROM provider_connections WHERE owner = ? AND provider = ?""",
+                   FROM provider_connections WHERE owner = $1 AND provider = $2""",
                 (owner, provider),
             ).fetchone()
         if row is None:
@@ -166,10 +172,9 @@ class ProviderConnectionStore:
         associated_data = self._associated_data(owner, provider)
         nonce = os.urandom(12)
         ciphertext = self._cipher.encrypt(nonce, credential, associated_data)
-        with sqlite3.connect(self._database) as db:
-            db.execute("BEGIN IMMEDIATE")
+        with transaction(self._database, lock=Lock.PROVIDER) as db:
             row = db.execute(
-                "SELECT account_id, scopes, expires_at, nonce, credential, status FROM provider_connections WHERE owner=? AND provider=?",
+                "SELECT account_id, scopes, expires_at, nonce, credential, status FROM provider_connections WHERE owner=$1 AND provider=$2",
                 (owner, provider),
             ).fetchone()
             if (
@@ -185,7 +190,7 @@ class ProviderConnectionStore:
             ):
                 raise LookupError("Connection changed during refresh")
             db.execute(
-                "UPDATE provider_connections SET nonce=?, credential=?, expires_at=?, status='connected' WHERE owner=? AND provider=?",
+                "UPDATE provider_connections SET nonce=$1, credential=$2, expires_at=$3, status='connected' WHERE owner=$4 AND provider=$5",
                 (nonce, ciphertext, expires_at, owner, provider),
             )
 
@@ -194,10 +199,9 @@ class ProviderConnectionStore:
     ) -> None:
         """Persist failure only if the failed connection has not been replaced."""
         associated_data = self._associated_data(owner, provider)
-        with sqlite3.connect(self._database) as db:
-            db.execute("BEGIN IMMEDIATE")
+        with transaction(self._database, lock=Lock.PROVIDER) as db:
             row = db.execute(
-                "SELECT account_id, scopes, expires_at, nonce, credential, status FROM provider_connections WHERE owner=? AND provider=?",
+                "SELECT account_id, scopes, expires_at, nonce, credential, status FROM provider_connections WHERE owner=$1 AND provider=$2",
                 (owner, provider),
             ).fetchone()
             if (
@@ -213,7 +217,7 @@ class ProviderConnectionStore:
             ):
                 raise LookupError("Connection changed")
             db.execute(
-                "UPDATE provider_connections SET status='needs_attention' WHERE owner=? AND provider=?",
+                "UPDATE provider_connections SET status='needs_attention' WHERE owner=$1 AND provider=$2",
                 (owner, provider),
             )
 
@@ -221,14 +225,14 @@ class ProviderConnectionStore:
         """Update an owned target and invalidate old connection-set approvals."""
         if not target.strip():
             raise ValueError("Target is required")
-        with sqlite3.connect(self._database) as db:
+        with transaction(self._database, lock=Lock.PROVIDER) as db:
             result = db.execute(
-                "UPDATE provider_connections SET account_id=? WHERE owner=? AND provider=? AND account_id<>?",
+                "UPDATE provider_connections SET account_id=$1 WHERE owner=$2 AND provider=$3 AND account_id<>$4",
                 (target, owner, provider, target),
             )
             if result.rowcount:
                 db.execute(
-                    "UPDATE connection_sets SET set_id=? WHERE owner=?",
+                    "UPDATE connection_sets SET set_id=$1 WHERE owner=$2",
                     (uuid4().hex, owner),
                 )
             return result.rowcount == 1
@@ -236,14 +240,14 @@ class ProviderConnectionStore:
     def disconnect(self, owner: str, provider: str) -> bool:
         """Delete the owner's stored credential and report whether it existed."""
         self._associated_data(owner, provider)
-        with sqlite3.connect(self._database) as connection:
+        with transaction(self._database, lock=Lock.PROVIDER) as connection:
             result = connection.execute(
-                "DELETE FROM provider_connections WHERE owner = ? AND provider = ?",
+                "DELETE FROM provider_connections WHERE owner = $1 AND provider = $2",
                 (owner, provider),
             )
             if result.rowcount:
                 connection.execute(
-                    "UPDATE connection_sets SET set_id = ? WHERE owner = ?",
+                    "UPDATE connection_sets SET set_id = $1 WHERE owner = $2",
                     (uuid4().hex, owner),
                 )
             return result.rowcount == 1

@@ -113,7 +113,7 @@ jobs:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           RENDER_SERVICE_ID: ${{ vars.RENDER_SERVICE_ID }}
           CALENDAR_BASE_URL: ${{ vars.CALENDAR_BASE_URL }}
-          CALENDAR_API_TOKEN: ${{ secrets.CALENDAR_API_TOKEN }}
+          CALENDAR_API_TOKEN: ${{ secrets[github.ref_name == 'hw3-ms2-submission' && 'MS2_SMOKE_SESSION_TOKEN' || 'CALENDAR_API_TOKEN'] }}
         run: uv run --locked python -m scripts.deploy_render --image "$IMAGE"
       - name: Retain evidence even when delivery fails
         if: always()

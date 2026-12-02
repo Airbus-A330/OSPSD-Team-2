@@ -58,6 +58,7 @@ user before deployment to real users.
 | `AGENT_MAX_DURATION_SECONDS` | `30` | Whole-run elapsed-time budget, at most 300 seconds |
 | `AGENT_MAX_TOKENS` | `20000` | Total reported-token budget |
 | `AGENT_MAX_COST_USD` | none | Cost budget enforced only when the model provider reports cost |
+| `DATABASE_URL` | unset locally | Shared PostgreSQL for deployed identity and run ownership |
 | `AGENT_STATE_DATABASE` | `.agent-state/agent.sqlite3` | SQLite run/proposal state; ignored locally and replaceable through `RunStore` |
 
 Configuration errors are sanitized. Health checks do not contact the model, API
@@ -120,10 +121,7 @@ policy decisions, durations, stopping reason, and reported usage, but stores no
 private chain-of-thought, model key, provider credentials, or raw authorization
 headers.
 
-SQLite persists the request, exact proposal/result, trace, and cancellation
-state across process restarts. It does not provide per-user isolation by itself;
-the shared application database and authentication workstream must replace or
-scope this seam before launch.
+The run store persists requests, outcomes and cancellation in local SQLite or in the shared PostgreSQL selected by `DATABASE_URL`. Each request resolves its bearer to an internal owner before access to runs or conversations.
 
 ## Deterministic tests and real-model evaluations
 
