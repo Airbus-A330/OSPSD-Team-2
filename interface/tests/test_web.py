@@ -294,6 +294,30 @@ def test_account_controls_use_adapter_reported_status() -> None:
     ]
 
 
+def test_application_session_survives_interface_process_restart() -> None:
+    api, _ = controlled_api()
+    observed_tokens: list[str] = []
+
+    def session_factory(token: str):
+        observed_tokens.append(token)
+        return (
+            HTTPWorkflowClient(
+                "http://127.0.0.1:8000", transport=httpx.ASGITransport(app=api)
+            ),
+            None,
+            FakeAccount(token),
+        )
+
+    first = TestClient(create_app(session_factory=session_factory))
+    response = post(first, "sign_in", credential="google-id-token")
+    assert "team2_session=test-session" in response.history[0].headers["set-cookie"]
+
+    second = TestClient(create_app(session_factory=session_factory))
+    second.cookies.update(first.cookies)
+    assert second.get("/").status_code == 200
+    assert observed_tokens == ["", "test-session"]
+
+
 def test_lost_agent_decision_disables_approval_until_service_refresh() -> None:
     class LostDecisionAgent(FakeAgent):
         async def decide(

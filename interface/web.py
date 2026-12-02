@@ -71,7 +71,7 @@ def create_app(
     agent_factory: Callable[[], AgentClient] | None = None,
     account_factory: Callable[[], AccountClient] | None = None,
     session_factory: Callable[
-        [], tuple[WorkflowClient, AgentClient | None, AccountClient | None]
+        [str], tuple[WorkflowClient, AgentClient | None, AccountClient | None]
     ]
     | None = None,
     secure_cookie: bool = False,
@@ -123,7 +123,9 @@ def create_app(
                 raise HTTPException(503, "The interface is busy. Please try later.")
             key = secrets.token_urlsafe(32)
             if session_factory:
-                session_workflow, session_agent, session_account = session_factory()
+                session_workflow, session_agent, session_account = session_factory(
+                    request.cookies.get("team2_session", "")
+                )
             else:
                 session_workflow, session_agent, session_account = (
                     api,
@@ -418,7 +420,24 @@ def create_app(
                 session.notice = "Account status is unavailable. Refresh status before changing a connection."
         else:
             raise HTTPException(400, "Unknown interface action.")
-        return RedirectResponse("/", status_code=303)
+        response = RedirectResponse("/", status_code=303)
+        if kind == "sign_in" and session.account is not None:
+            response.set_cookie(
+                "team2_session",
+                session.account.session_token(),
+                httponly=True,
+                samesite="strict",
+                secure=secure_cookie,
+                max_age=3600,
+            )
+        elif kind == "logout":
+            response.delete_cookie(
+                "team2_session",
+                httponly=True,
+                samesite="strict",
+                secure=secure_cookie,
+            )
+        return response
 
     return application
 
@@ -428,12 +447,12 @@ def create_environment_app() -> FastAPI:
     api_url = os.getenv("INTERFACE_API_URL", "http://127.0.0.1:8000")
     agent_url = os.getenv("INTERFACE_AGENT_URL", "").strip()
 
-    def configured_session() -> tuple[
-        WorkflowClient, AgentClient | None, AccountClient | None
-    ]:
-        account = HTTPAccountClient(api_url)
-        workflow = HTTPWorkflowClient(api_url, account.access_token)
-        agent = HTTPAgentClient(agent_url, account.access_token) if agent_url else None
+    def configured_session(
+        token: str,
+    ) -> tuple[WorkflowClient, AgentClient | None, AccountClient | None]:
+        account = HTTPAccountClient(api_url, token=token)
+        workflow = HTTPWorkflowClient(api_url, account.session_token)
+        agent = HTTPAgentClient(agent_url, account.session_token) if agent_url else None
         return workflow, agent, account
 
     return create_app(

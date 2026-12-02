@@ -142,15 +142,20 @@ class FakeAgent:
 
 
 class FakeAccount:
-    def __init__(self) -> None:
+    def __init__(self, token: str = "") -> None:
         self.actions: list[tuple[str, str]] = []
-        self.view = AccountView(False, "Test account")
+        self.token = token
+        self.view = AccountView(bool(token), "Test account")
 
     async def status(self) -> AccountView:
         return self.view
 
+    def session_token(self) -> str:
+        return self.token
+
     async def sign_in(self, credential: str) -> AccountView:
         self.actions.append(("sign_in", credential))
+        self.token = "test-session"
         return self._connected("attention")
 
     async def authorize(self, provider: str) -> str:
@@ -163,6 +168,7 @@ class FakeAccount:
 
     async def logout(self) -> AccountView:
         self.actions.append(("logout", ""))
+        self.token = ""
         self.view = AccountView(False, "Signed out")
         return self.view
 

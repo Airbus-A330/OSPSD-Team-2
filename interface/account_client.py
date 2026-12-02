@@ -49,14 +49,15 @@ class HTTPAccountClient:
         self,
         base_url: str,
         *,
+        token: str = "",
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         validate_service_url(base_url, "INTERFACE_API_URL")
         self.base_url = base_url.rstrip("/")
         self.transport = transport
-        self._token = ""
+        self._token = token
 
-    def access_token(self) -> str:
+    def session_token(self) -> str:
         """Return the in-memory bearer for same-session backend adapters."""
         return self._token
 

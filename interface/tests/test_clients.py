@@ -189,14 +189,14 @@ def test_account_client_signs_in_and_manages_only_sanitized_connections() -> Non
         "disconnected",
         "attention",
     ]
-    assert account.access_token() == "application-session"
+    assert account.session_token() == "application-session"
     assert (
         asyncio.run(account.authorize("storage"))
         == "https://accounts.example/authorize"
     )
     assert asyncio.run(account.disconnect("calendar")).signed_in
     assert not asyncio.run(account.logout()).signed_in
-    assert account.access_token() == ""
+    assert account.session_token() == ""
     assert b"application-session" not in requests[0].content
 
 
@@ -222,7 +222,7 @@ def test_account_client_discards_expired_session() -> None:
     )
     view = asyncio.run(account.sign_in("google-id-credential"))
     assert not view.signed_in
-    assert account.access_token() == ""
+    assert account.session_token() == ""
 
 
 def test_client_import_boundary_has_no_provider_database_or_workflow_execution() -> (
