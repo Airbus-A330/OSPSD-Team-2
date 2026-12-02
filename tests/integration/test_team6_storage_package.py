@@ -16,6 +16,8 @@ from fastapi.testclient import TestClient
 from app import storage_composition, workflow_composition
 from app.errors import ProviderUnavailableError, StorageConflictError
 from app.main import create_app
+from app.identity_http import identity
+from app.workflow_composition import get_project_kickoff_workflow
 from app.storage import StorageWriteUncertainError, create_document
 from app.storage_composition import get_document_storage
 from app.workflows import IssueResult
@@ -180,7 +182,12 @@ def test_existing_http_workflow_uses_team6_and_preserves_partial_results(
         sdk.upload_fileobj.side_effect = EndpointConnectionError(
             endpoint_url="https://private-provider.invalid"
         )
-    with TestClient(create_app()) as client:
+    app = create_app()
+    app.dependency_overrides[identity] = lambda: "controlled-test-owner"
+    app.dependency_overrides[get_project_kickoff_workflow] = (
+        get_project_kickoff_workflow
+    )
+    with TestClient(app) as client:
         response = client.post(
             "/workflows/project-kickoff",
             json={

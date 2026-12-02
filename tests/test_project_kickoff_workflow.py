@@ -15,9 +15,17 @@ from app.errors import (
     ProviderUnavailableError,
     StorageConflictError,
 )
-from app.main import create_app
+from app.main import create_app as create_protected_app
+from app.identity_http import identity
 from app.workflow_composition import get_project_kickoff_workflow
 from app.workflows import ProjectKickoffRequest, ProjectKickoffWorkflow, WorkflowFailure
+
+
+def create_app():
+    """Exercise workflow semantics with explicit controlled test identity."""
+    application = create_protected_app()
+    application.dependency_overrides[identity] = lambda: "test-owner"
+    return application
 
 
 EVENT_INPUT = {

@@ -13,6 +13,7 @@ from httplib2 import Response  # type: ignore[import-untyped]
 import app.main as main
 import app.composition as composition
 from app.event_cache import EventCache
+from app.identity_http import identity
 from app.models import Event
 
 BODY = {
@@ -33,6 +34,15 @@ OPERATIONS = [
     ("PUT", "update"),
     ("PATCH", "patch"),
 ]
+
+
+@pytest.fixture(autouse=True)
+def controlled_http_contract(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Exercise SDK translation with explicit test-only dependencies."""
+    monkeypatch.setitem(main.app.dependency_overrides, identity, lambda: "test-owner")
+    monkeypatch.setitem(
+        main.app.dependency_overrides, main.get_event_provider, main.get_event_provider
+    )
 
 
 @pytest.fixture

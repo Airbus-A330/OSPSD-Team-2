@@ -15,8 +15,16 @@ from calendar_contract.conformance import CREATE
 from fastapi.testclient import TestClient
 
 from app.composition import get_calendar_service, get_event_provider
-from app.main import create_app
+from app.main import create_app as create_protected_app
+from app.identity_http import identity
 from app.models import CreateEventRequest, EventReplacement
+
+
+def create_app():
+    """Supply a controlled identity when testing the shared HTTP contract."""
+    application = create_protected_app()
+    application.dependency_overrides[identity] = lambda: "test-user"
+    return application
 
 
 def test_write_names_are_aliases_of_shared_models() -> None:

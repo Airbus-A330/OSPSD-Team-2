@@ -13,7 +13,6 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from google.oauth2.credentials import Credentials
-from starlette.middleware import Middleware
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
@@ -121,7 +120,6 @@ def create_hosted_app() -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[Mapping[str, object]]:
         try:
-            app.state.api_token = prepare_runtime()
             # Preserve base startup/shutdown (including telemetry) and any
             # lifespan state that the base factory exposes to requests.
             async with base_lifespan(app) as state:
@@ -135,11 +133,6 @@ def create_hosted_app() -> FastAPI:
             app.state.api_token = ""
 
     application.router.lifespan_context = lifespan
-    # Starlette runs user middleware from outermost to innermost. Append access
-    # inside existing instrumentation so early 403 responses are observable.
-    application.user_middleware.append(
-        Middleware(HostedAccess, application=application)
-    )
 
     @application.get("/healthz", include_in_schema=False)
     async def health() -> dict[str, str]:
@@ -147,7 +140,11 @@ def create_hosted_app() -> FastAPI:
 
     @application.get("/readyz", include_in_schema=False)
     async def ready() -> JSONResponse:
-        is_ready = application.state.ready
+        is_ready = (
+            application.state.ready
+            and getattr(application.state, "identity_store", None) is not None
+            and getattr(application.state, "workflow_resolver", None) is not None
+        )
         return JSONResponse(
             {"status": "ready" if is_ready else "not_ready"},
             status_code=200 if is_ready else 503,

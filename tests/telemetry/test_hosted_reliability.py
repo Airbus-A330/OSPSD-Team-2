@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.testclient import TestClient
 from googleapiclient.errors import HttpError  # type: ignore[import-untyped]
 from httplib2 import Response  # type: ignore[import-untyped]
@@ -19,6 +19,7 @@ from opentelemetry.sdk.metrics.export import (
 from app import composition
 from app.event_cache import EventCache
 from app.hosting import create_hosted_app
+from app.identity_http import identity
 from app.telemetry import runtime
 from app.telemetry.runtime import Telemetry
 
@@ -48,7 +49,18 @@ def hosted_metrics(
     monkeypatch.setattr(
         runtime, "Telemetry", partial(Telemetry, metric_readers=(reader,))
     )
-    return create_hosted_app(), reader
+    application = create_hosted_app()
+
+    def test_identity(request: Request) -> str:
+        if request.headers.get("authorization") != f"Bearer {API_TOKEN}":
+            raise HTTPException(status_code=401)
+        return "controlled-test-owner"
+
+    application.dependency_overrides[identity] = test_identity
+    application.dependency_overrides[composition.get_event_provider] = (
+        composition.get_event_provider
+    )
+    return application, reader
 
 
 @pytest.fixture
@@ -76,7 +88,7 @@ def google_client(monkeypatch: pytest.MonkeyPatch) -> Mock:
         ("unavailable", 503, "provider_unavailable"),
         ("bad_response", 502, "provider_error"),
         ("invalid", 422, "invalid_input"),
-        ("unauthorized", 403, "access_denied"),
+        ("unauthorized", 401, "client_error"),
     ],
 )
 def test_hosted_get_exports_eligible_outcomes_and_latency(

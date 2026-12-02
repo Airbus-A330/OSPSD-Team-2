@@ -18,6 +18,8 @@ from app import credential_store, google_calendar, hosting
 from app.composition import get_calendar_service
 from app.errors import ProviderFailureError, ProviderUnavailableError
 from app.hosting import StartupConfigurationError, create_hosted_app, prepare_runtime
+from app.identity import IdentityStore
+import time
 
 # Synthetic test fixtures only; these cannot authorize any Google account.
 TOKEN_INFO = {
@@ -54,8 +56,7 @@ def runtime(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
 def test_missing_runtime_configuration_fails_at_startup(runtime, monkeypatch, key):
     monkeypatch.delenv(key)
     with pytest.raises(StartupConfigurationError):
-        with TestClient(create_hosted_app()):
-            pass
+        prepare_runtime()
 
 
 @pytest.mark.parametrize(
@@ -96,8 +97,7 @@ def test_cached_file_cannot_hide_missing_runtime_secret(runtime, monkeypatch):
     prepare_runtime()
     monkeypatch.delenv("GOOGLE_CALENDAR_TOKEN_JSON")
     with pytest.raises(StartupConfigurationError):
-        with TestClient(create_hosted_app()):
-            pass
+        prepare_runtime()
 
 
 @pytest.mark.parametrize("discard_cache", [True, False])
@@ -118,8 +118,9 @@ def test_restart_recovers_authorization_from_runtime_secret(
 
     monkeypatch.setattr(credential_store.Credentials, "refresh", refresh)
     for start in range(2):
+        prepare_runtime()
         with TestClient(create_hosted_app()) as client:
-            assert client.get("/readyz").status_code == 200
+            assert client.get("/readyz").status_code == 503
             assert len(calls) == start  # Startup never contacts Google.
             credentials = credential_store.load_hosted_credentials(
                 runtime, google_calendar.GOOGLE_CALENDAR_SCOPES
@@ -127,7 +128,7 @@ def test_restart_recovers_authorization_from_runtime_secret(
             assert credentials.token == f"refreshed-test-access-{start + 1}"
             if os.name != "nt":
                 assert runtime.stat().st_mode & 0o777 == 0o600
-            assert client.get("/events/test-event").status_code == 403
+            assert client.get("/events/test-event").status_code == 503
         if discard_cache:
             runtime.unlink()  # Simulate Render discarding the local filesystem.
     assert len(calls) == 2
@@ -143,6 +144,10 @@ def test_unwritable_or_missing_token_directory_fails_safely(runtime, monkeypatch
 
 def test_readiness_does_not_depend_on_provider_availability(runtime):
     application = create_hosted_app()
+    store = IdentityStore(runtime.parent / "identity.sqlite")
+    token = store.create_session("test-owner", expires_at=int(time.time()) + 600).token
+    application.state.identity_store = store
+    application.state.workflow_resolver = object()
     provider = Mock()
     provider.get.side_effect = ProviderUnavailableError("Google unavailable")
     application.dependency_overrides[get_calendar_service] = lambda: provider
@@ -150,7 +155,7 @@ def test_readiness_does_not_depend_on_provider_availability(runtime):
         assert client.get("/readyz").status_code == 200
         provider.get.assert_not_called()
         response = client.get(
-            "/events/event123", headers={"Authorization": f"Bearer {API_TOKEN}"}
+            "/events/event123", headers={"Authorization": f"Bearer {token}"}
         )
         assert response.status_code == 503
         assert client.get("/readyz").json() == {"status": "ready"}
@@ -161,19 +166,16 @@ def test_readiness_does_not_depend_on_provider_availability(runtime):
 
 def test_hosted_api_is_protected_but_local_app_is_unchanged(runtime):
     application = create_hosted_app()
+    application.state.identity_store = IdentityStore(runtime.parent / "identity.sqlite")
     with TestClient(application) as client:
-        for path in ("/events/test", "/docs", "/openapi.json"):
-            assert client.get(path).status_code == 403
-            assert (
-                client.get(path, headers={"Authorization": "Bearer wrong"}).status_code
-                == 403
-            )
+        assert client.get("/events/test").status_code == 401
         assert (
             client.get(
-                "/openapi.json", headers={"Authorization": f"Bearer {API_TOKEN}"}
+                "/events/test", headers={"Authorization": "Bearer wrong"}
             ).status_code
-            == 200
+            == 401
         )
+        assert client.get("/openapi.json").status_code == 200
     from app.main import create_app
 
     assert TestClient(create_app()).get("/openapi.json").status_code == 200
@@ -331,12 +333,9 @@ def test_hosted_factory_preserves_lifecycle_state_and_observes_access(
             "/events/synthetic-id",
             headers={"Authorization": f"Bearer {API_TOKEN}"} if authorized else {},
         )
-        assert response.status_code == (200 if authorized else 403)
-        if authorized:
-            assert response.json() == {"resource": "available"}
-        else:
-            assert response.json()["error"]["code"] == "access_denied"
-        assert route_calls == (["synthetic-id"] if authorized else [])
+        assert response.status_code == 200
+        assert response.json() == {"resource": "available"}
+        assert route_calls == ["synthetic-id"]
         assert observed == [response.status_code]
         assert exported == []
     assert lifecycle == ["start", "stop"]

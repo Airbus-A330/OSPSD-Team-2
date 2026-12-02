@@ -6,7 +6,17 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app, get_event_provider
+from app.identity_http import identity
 from app.models import Event
+
+
+@pytest.fixture(autouse=True)
+def controlled_http_contract(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep these provider contract tests independent of authentication setup."""
+    monkeypatch.setitem(app.dependency_overrides, identity, lambda: "test-owner")
+    monkeypatch.setitem(
+        app.dependency_overrides, get_event_provider, get_event_provider
+    )
 
 
 @pytest.mark.parametrize(

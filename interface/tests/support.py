@@ -8,6 +8,7 @@ from fastapi import FastAPI
 
 from app.errors import PermissionDeniedError, ProviderFailureError
 from app.main import create_app
+from app.identity_http import identity
 from app.workflow_composition import get_project_kickoff_workflow
 from app.workflows import DocumentResult, IssueResult, ProjectKickoffWorkflow
 from interface.clients import (
@@ -83,6 +84,7 @@ def controlled_api(
         verticals, ControlledDocuments(verticals), verticals
     )
     app = create_app()
+    app.dependency_overrides[identity] = lambda: "controlled-test-owner"
     app.dependency_overrides[get_project_kickoff_workflow] = lambda: workflow
     return app, calls
 

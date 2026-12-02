@@ -17,7 +17,20 @@ from fastapi.testclient import TestClient
 from team_4_issue_tracker_trello import provider as trello
 
 from app import workflow_composition
-from app.main import create_app
+from app.main import create_app as create_protected_app
+from app.identity_http import identity
+from app.workflow_composition import get_project_kickoff_workflow
+
+
+def create_app():
+    """Exercise the controlled legacy package contract with a test-only identity."""
+    app = create_protected_app()
+    app.dependency_overrides[identity] = lambda: "controlled-test-owner"
+    app.dependency_overrides[get_project_kickoff_workflow] = (
+        get_project_kickoff_workflow
+    )
+    return app
+
 
 BODY = {
     "event": {

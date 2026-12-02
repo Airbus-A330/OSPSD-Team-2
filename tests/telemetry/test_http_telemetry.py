@@ -19,6 +19,8 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from opentelemetry.trace import SpanKind, StatusCode
 
 from app.main import app
+from app.identity_http import identity
+from app.composition import get_event_provider
 from app.event_cache import EventCache
 from app.telemetry.http import CalendarTelemetryMiddleware, operation_for, outcome_for
 from app.telemetry.runtime import Telemetry, provider_span, telemetry_lifespan
@@ -179,6 +181,8 @@ def test_real_http_to_google_boundary_has_nested_spans_without_sensitive_data(
             "start": {"dateTime": "2026-11-01T10:00:00Z"},
             "end": {"dateTime": "2026-11-01T11:00:00Z"},
         }
+    app.dependency_overrides[identity] = lambda: "controlled-test-owner"
+    app.dependency_overrides[get_event_provider] = get_event_provider
     with (
         patch(
             "app.composition.build_google_calendar_client", return_value=google_client
@@ -195,6 +199,7 @@ def test_real_http_to_google_boundary_has_nested_spans_without_sensitive_data(
                 "traceparent": "00-1234567890abcdef1234567890abcdef-1234567890abcdef-01",
             },
         )
+    app.dependency_overrides.clear()
     assert response.status_code == (500 if failure else 200)
     child, parent = spans.get_finished_spans()
     assert child.name == "google.calendar.Get"
