@@ -10,7 +10,9 @@ import urllib.request
 
 
 def main() -> None:
-    assert os.getuid() == 10001
+    getuid = getattr(os, "getuid", None)
+    assert callable(getuid), "Container check requires a POSIX runtime"
+    assert getuid() == 10001, "Runtime must use the unprivileged service user"
     assert not Path("/app/interface/tests").exists()
     assert not Path("/app/.git").exists()
     for role, port, path in [("agent", 18101, "/healthz"), ("ui", 18102, "/")]:
