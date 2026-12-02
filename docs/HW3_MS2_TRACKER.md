@@ -99,21 +99,35 @@ state files enforce owner-only POSIX file permissions. The identity library/sess
 
 ## Local #97 verification snapshot
 
-Working tree integrates MS2 through `f762d0e` (#99 agent and #104 Delivery), plus
+Working tree integrates MS2 through `eb6bde0` (#99 agent, #104 Delivery and
+#106 lowercase-path rejection), plus
 #97 changes. These results are local controlled evidence, not remote CI or a
 deployment. Publication and remote CI status must be checked against the feature
 branch's current Git revision, not inferred from these local test counts.
 
-- `make check`: **1,292 passed, 3 opt-in live tests skipped**; Ruff format/lint,
+- `make check`: **1,304 passed, 3 opt-in live tests skipped**; Ruff format/lint,
   mypy (115 files), compilation and API/agent/interface imports passed.
-- Focused agent/approval/execution/default-boundary/interface suite: **223 passed**.
+- Focused agent/approval/execution/default-boundary/interface suite: **224 passed**.
 - `make conformance`: **54 passed**, scoped to the explicitly documented domain
   harness, not proof of unauthenticated production CRUD availability.
 - Both staged/unstaged `git diff --check` passed; no unresolved merge conflicts.
 - No dependency/pin changes beyond the merged MS2 base.
-- Docker image/container smoke: **PENDING EXTERNAL VERIFICATION** (local Docker
-  daemon unavailable). Source packaging/import checks were updated, not claimed
-  executed in an image.
+- `make container-build` / `make container-check`: **PASS** on pinned local
+  OrbStack Docker 29.8.2, linux/amd64, with container networking disabled for
+  runtime verification. Actual API/agent/UI startup, template rendering, CSS/JS
+  bytes, default agent 401, legacy write 403, non-root UID, synthetic credential
+  recovery and shutdown passed. An additional in-image check verified SQLite
+  history/restart, cross-owner denial and POSIX mode 0600.
+- Fixed the build-context allowlist using the narrow source/asset rules from
+  Leon's open #107; its role launcher/Compose changes are not merged here.
+  Buildx was missing locally and was installed. Initial public image pulls used
+  an isolated temporary configuration to avoid a stale Desktop helper. After
+  switching to OrbStack, both ordinary Makefile targets also passed with the
+  default Docker configuration; no registry credentials/settings were overwritten.
+  Verified local image ID: `sha256:1a166cb8d7fe64e66f7cb2e2c10d134fa40c823e8a6008b33e3567d90b9481d4`.
+- `uv pip check`: **PASS**, 79 installed packages compatible.
+- `make infra-check`: **PASS**, Render Blueprint schema validation only; no
+  cloud resources created or deployed.
 - Real-model runs, real identity/provider/user onboarding and deployment:
   **PENDING LIVE/EXTERNAL VERIFICATION**. The real-model evaluator is opt-in;
   its synthetic state must not be presented as real provider/auth evidence.

@@ -492,9 +492,14 @@ The request body is:
 
 `event` uses the existing shared Calendar create model. `document_path` must be a
 nonempty absolute path below `/`, with no empty, `.` or `..` segments and no
-trailing slash. Case is preserved; the shared Storage contract does not define
-case equivalence, so callers must reuse the exact same spelling when reconciling
-a path. `document_content` must be a nonempty string whose UTF-8 encoding is no
+trailing slash. Cased letters must already be lowercase (`path == path.lower()`);
+uppercase or titlecase paths return 422 `invalid_input` with the message
+`Document path must use lowercase letters` before provider construction. Paths
+are never silently normalized. Lowercase and uncased Unicode remain allowed.
+This is a kickoff input rule, not a change to the shared Storage contract:
+`/Kickoff.md` is invalid input, while a repeated `/kickoff.md` is a storage
+conflict (409). Existing mixed-case provider records are not renamed; reconcile
+them before submitting a lowercase path. `document_content` must be a nonempty string whose UTF-8 encoding is no
 larger than 150,000,000 bytes, the selected Team 3 implementation's documented
 single-upload ceiling. `issue_title` must contain non-whitespace content and be
 at most 256 characters, matching the shared Issue Tracker contract. Unknown

@@ -101,7 +101,7 @@ For a human/API-client demonstration, the request shape is:
     "start": "2030-01-07T15:00:00Z",
     "end": "2030-01-07T15:30:00Z"
   },
-  "document_path": "/kickoff-UNIQUE-MARKER.md",
+  "document_path": "/kickoff-unique-marker.md",
   "document_content": "# Project kickoff UNIQUE-MARKER\n",
   "issue_title": "Project kickoff UNIQUE-MARKER"
 }

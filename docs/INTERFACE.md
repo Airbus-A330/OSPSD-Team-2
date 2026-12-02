@@ -14,7 +14,7 @@ remain separate workstreams.
    designated test account; the controlled demo creates only synthetic records.
    **Real-user sign-in is not connected yet.** Do not enter provider credentials.
 3. In **Project kickoff**, enter an event title, start/end times with UTC offsets,
-   a document path, document text, and follow-up issue title. For example:
+   a lowercase document path, document text, and follow-up issue title. For example:
    - Start: `2030-01-15T10:00:00-05:00`
    - End: `2030-01-15T10:30:00-05:00`
    - Document path: `/projects/my-test-project/kickoff.md`
