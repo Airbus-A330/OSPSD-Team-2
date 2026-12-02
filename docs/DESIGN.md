@@ -179,9 +179,10 @@ reject cross-user identifiers before any provider call.
 
 Provider OAuth material and service API keys are runtime secrets. They must not
 be included in prompts, tool results, telemetry, or repository evidence. The
-raw-credential registration API is disabled in the normal application. A
-server-side OAuth acquisition flow that keeps tokens out of browser context is
-not yet implemented. The model is also untrusted: its text and tool arguments
+raw-credential registration API is disabled in the normal application. The
+server has authorization and callback routes with single-use, provider-bound
+state and encrypted PKCE verifiers; live provider behavior remains unverified.
+The model is also untrusted: its text and tool arguments
 are validated like any other caller input.
 
 ## 7. Approval and execution model
@@ -319,7 +320,8 @@ issue link.
   measured before/after improvement remain manual evidence gates.
 - The backend and agent integrate session identity and authoritative proposals;
   the preview interface does not yet integrate the full approval flow.
-- Server-side provider OAuth acquisition is not implemented. Direct Calendar
+- Provider OAuth and the complete integration remain subject to live and human
+  verification. Direct Calendar
   mutations are denied; standalone Calendar CRUD is outside the pilot scope.
   S1 writes use the approved kickoff workflow and S2 uses authorized reads.
 - The interface is a local single-test-account preview and has no completed

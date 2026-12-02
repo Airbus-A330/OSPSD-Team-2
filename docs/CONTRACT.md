@@ -45,8 +45,13 @@ approval store, run ownership check, and per-user resolver are configured,
 `/approved/proposals` exposes the owner-scoped approval and execution path.
 Authenticated connection status and local disconnect are available as
 documented in [provider integration](PROVIDER.md#milestone-2-connection-registration).
-Browser and provider onboarding remain incomplete. The service is not
+Browser integration and live provider verification remain incomplete. The service is not
 ready for a multi-user release. See [the design](DESIGN.md#identity-and-provider-connection-migration-96).
+
+`GET /runs/{run_id}/calendar` verifies a confirmed Calendar reference from the
+authenticated owner's stored kickoff outcome using that owner's connection.
+Another user's run returns 404. A missing reference returns 409; a disconnected
+or attention-state Calendar connection returns 503 with reconnect guidance.
 
 ### Retrieve Event
 

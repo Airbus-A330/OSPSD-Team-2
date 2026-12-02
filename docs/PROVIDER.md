@@ -10,13 +10,29 @@ application; it is not an end-user onboarding route. The request has
 authenticated owner's connection-set ID and non-secret status.
 `DELETE /connections/{provider}` removes the
 local credential and reports `remote_revocation: not_attempted`; revoke the
-grant at the provider separately. Browser OAuth acquisition and live provider
-onboarding are not implemented or verified.
+grant at the provider separately. Server-side OAuth start and callback routes
+exist; interface wiring and live provider onboarding are not yet verified.
+
+The authenticated `POST /connections/{provider}/authorize` and `/reconnect`
+return an authorization URL. The provider callback consumes a short-lived,
+single-use state and stores credentials for its initiating owner. The callback
+redirects to `/` without credentials. Configure the application's access logs
+and reverse proxy to suppress callback query strings, which contain short-lived
+authorization codes and state. Trello authorization requires target selection
+through authenticated `PATCH /connections/issue_tracker/target`.
+
+Set `GOOGLE_CALENDAR_CLIENT_ID`, `GOOGLE_CALENDAR_CLIENT_SECRET`,
+`GOOGLE_CALENDAR_REDIRECT_URI`, `DROPBOX_APP_KEY`, `DROPBOX_APP_SECRET`,
+`DROPBOX_REDIRECT_URI`, `TRELLO_OAUTH_CLIENT_ID`, `TRELLO_OAUTH_CLIENT_SECRET`,
+and `TRELLO_OAUTH_REDIRECT_URI` in server-only configuration. Redirect URIs must
+be HTTPS. Trello scopes can be configured with `TRELLO_OAUTH_SCOPES` and must
+include `offline_access`. No live authorization has been performed.
 
 Status reports `needs_attention` and `needs_reconnect` for a missing target or
-an expired Issue Tracker credential. Calendar and Dropbox access-token expiry
-alone does not indicate failure because those SDKs can refresh. Detecting and
-persisting attention after a rejected provider refresh remains unimplemented.
+an expired Issue Tracker credential without a refresh token. Access-token expiry
+alone does not indicate failure because the resolver can refresh. Rejected
+Google, Dropbox, or Trello refreshes persist attention and require reconnect.
+Successful token refresh preserves the connection-set revision.
 
 For manual remote revocation, open the Google Account security page and remove
 this application under third-party connections; in Dropbox settings, remove it
@@ -30,13 +46,10 @@ Each connect, reconnect, or disconnect rotates the owner's connection-set ID.
 An approval bound to the previous ID cannot execute after that change; fetch
 the current ID and obtain a new approval for the revised provider targets.
 
-The Calendar credential object requires `refresh_token`, `client_id`, and
-`client_secret`; optional `token_uri` must be Google's HTTPS token endpoint.
-Storage requires a Dropbox `refresh_token`. Issue Tracker uses either
-`mode=bearer` with `access_token`, or `mode=key_token` with `api_key` and
-`token`; its `account_id` is the selected Trello list ID. Do not mix modes.
-Inputs are stored encrypted but are not checked against the provider during
-registration. The application operator supplies `PROVIDER_CONNECTION_DATABASE`
+The OAuth flow stores Calendar and Dropbox user refresh credentials encrypted;
+application client secrets remain server configuration. Trello OAuth stores its
+access and refresh tokens encrypted; its `account_id` is the selected list ID.
+The application operator supplies `PROVIDER_CONNECTION_DATABASE`
 and `PROVIDER_ENCRYPTION_KEY` (base64-encoded 32 random bytes), keeping the key
 separate from the database and backups. `IDENTITY_DATABASE`,
 `GOOGLE_SIGNIN_CLIENT_ID`, `APPROVAL_DATABASE`, `AGENT_STATE_DATABASE`,
