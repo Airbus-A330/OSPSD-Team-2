@@ -475,7 +475,15 @@ def create_environment_app() -> FastAPI:
     ) -> tuple[WorkflowClient, AgentClient | None, AccountClient | None]:
         account = HTTPAccountClient(api_url, token=token)
         workflow = HTTPWorkflowClient(api_url, account.session_token)
-        agent = HTTPAgentClient(agent_url, account.session_token) if agent_url else None
+        agent = (
+            HTTPAgentClient(
+                agent_url,
+                account.session_token,
+                approval_url=api_url.rstrip("/") + "/approved",
+            )
+            if agent_url
+            else None
+        )
         return workflow, agent, account
 
     return create_app(

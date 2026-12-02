@@ -368,6 +368,62 @@ def test_agent_client_refreshes_and_rejects_exact_proposal_by_cancelling() -> No
     ]
 
 
+def test_authenticated_proposal_approval_and_refresh_use_authoritative_api() -> None:
+    calls = []
+    run = agent_run_payload()
+    proposal = run["proposal"]
+    assert isinstance(proposal, dict)
+    proposal.update(authoritative=True, connection_set_id="fixture-target")
+    record = {
+        "id": "proposal-1",
+        "run_id": "run-1",
+        "digest": "a" * 64,
+        "state": "pending",
+    }
+
+    def handler(request):
+        calls.append(
+            (request.method, request.url.path, request.headers["authorization"])
+        )
+        path = request.url.path
+        if path == "/agent/requests":
+            return httpx.Response(200, json=run)
+        if path.startswith("/agent/runs/"):
+            return httpx.Response(
+                200, json={"request": {}, "result": run, "cancelled": False}
+            )
+        if path.endswith("/approve"):
+            assert json.loads(request.content) == {"digest": "a" * 64}
+            record["state"] = "approved"
+        if path.endswith("/execute"):
+            assert record["state"] == "approved"
+            record["state"] = "cancelled"
+        return httpx.Response(200, json=record)
+
+    async def scenario():
+        token = "planning-session"
+        client = HTTPAgentClient(
+            "https://agent.example.test",
+            lambda: token,
+            approval_url="https://api.example.test/approved",
+            transport=httpx.MockTransport(handler),
+        )
+        assert "approve" in (await client.submit("Prepare kickoff")).available_decisions
+        token = "current-session"
+        await client.decide("run-1", "proposal-1", "a" * 64, "approve", "")
+        assert (await client.refresh("run-1")).state == "cancelled"
+
+    asyncio.run(scenario())
+    assert calls == [
+        ("POST", "/agent/requests", "Bearer planning-session"),
+        ("GET", "/approved/proposals/proposal-1", "Bearer current-session"),
+        ("POST", "/approved/proposals/proposal-1/approve", "Bearer current-session"),
+        ("POST", "/approved/proposals/proposal-1/execute", "Bearer current-session"),
+        ("GET", "/agent/runs/run-1", "Bearer current-session"),
+        ("GET", "/approved/proposals/proposal-1", "Bearer current-session"),
+    ]
+
+
 def test_agent_client_refuses_unimplemented_approval_without_http_request() -> None:
     calls = 0
 

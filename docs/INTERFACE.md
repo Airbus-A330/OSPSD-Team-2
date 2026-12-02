@@ -50,13 +50,13 @@ backend idempotency or durable approval guarantees. A new run remains a new writ
 When `INTERFACE_AGENT_URL` is configured, the assistant uses the implemented
 agent request, durable-status, and cancellation operations. It displays the exact
 proposal digest, API action, before/after changes, affected services, and effects.
-The current agent service has no authenticated approval endpoint, so the real
-adapter offers rejection through persisted cancellation but deliberately does not
-offer approval or request-change controls. Those controls become available only
-after the approval workstream publishes its enforced contract. A plain chat
-message is not approval.
-The account panel can display signed-in/out state, provider attention, reconnect,
-and disconnect once the account adapter is integrated.
+With the authenticated API configured, the adapter offers approval only for an
+API-issued authoritative proposal. It checks the exact ID, run, and digest,
+sends consent using the current session, and dispatches once. Refresh reads
+recorded status from the approval API without executing. Rejection requests
+cancellation; it does not undo completed effects. A plain chat message is not
+approval. The account panel uses the signed-in session for connection status,
+reconnect, and disconnect.
 
 The controlled demo supplies **fake** agent/account responses to exercise these
 screens. Its sign-in button does not authenticate a real user, and its proposal
