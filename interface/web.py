@@ -364,6 +364,14 @@ def create_app(
                         decision,
                         form.get("clarification", ""),
                     )
+            except ValueError:
+                if session.agent_view:
+                    session.agent_view = AgentView(
+                        session.agent_view.run_id,
+                        "uncertain",
+                        "The proposal or session is no longer current. Refresh status before deciding again.",
+                    )
+                session.notice = "Could not confirm the current proposal or session."
             except httpx.HTTPError:
                 if session.agent_view:
                     session.agent_view = AgentView(
@@ -434,6 +442,10 @@ def create_app(
         else:
             raise HTTPException(400, "Unknown interface action.")
         response = RedirectResponse("/", status_code=303)
+        if kind in {"sign_in", "logout"}:
+            session.agent_view = None
+            if isinstance(session.agent, HTTPAgentClient):
+                session.agent.reset()
         if kind == "sign_in" and session.account is not None:
             response.set_cookie(
                 "team2_session",
@@ -480,6 +492,7 @@ def create_environment_app() -> FastAPI:
                 agent_url,
                 account.session_token,
                 approval_url=api_url.rstrip("/") + "/approved",
+                connection_set=account.connection_set,
             )
             if agent_url
             else None

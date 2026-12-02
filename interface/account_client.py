@@ -74,6 +74,11 @@ class HTTPAccountClient:
         self._token = session.access_token
         return await self.status()
 
+    async def connection_set(self) -> str:
+        """Get the current connection-set revision for proposal registration."""
+        response = await self._request("GET", "/connections")
+        return _ConnectionResponse.model_validate(response.json()).connection_set_id
+
     async def status(self) -> AccountView:
         """Read sanitized provider states for the authenticated user."""
         if not self._token:
