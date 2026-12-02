@@ -1,6 +1,6 @@
 """HTTP adapter for the separate agent service's implemented contract."""
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import replace
 import json
 from typing import Literal
@@ -90,6 +90,7 @@ class HTTPAgentClient:
         *,
         transport: httpx.AsyncBaseTransport | None = None,
         approval_url: str | None = None,
+        connection_set: Callable[[], Awaitable[str]] | None = None,
     ) -> None:
         validate_service_url(base_url, "INTERFACE_AGENT_URL")
         self.base_url = base_url.rstrip("/")
@@ -101,15 +102,25 @@ class HTTPAgentClient:
         self._authoritative: set[str] = set()
         self._conversation_id: str | None = None
         self.token = token
+        self.connection_set = connection_set
         self.transport = transport
         self._proposals: dict[str, tuple[str, str]] = {}
+
+    def reset(self) -> None:
+        """Discard presentation state when the browser changes identity."""
+        self._conversation_id = None
+        self._proposals.clear()
+        self._authoritative.clear()
 
     async def submit(self, message: str) -> AgentView:
         """Submit a natural-language goal without supplying identity."""
         body: dict[str, JsonValue] = {"goal": message}
         if self._conversation_id is not None:
             body["conversation_id"] = self._conversation_id
-        response = await self._request("POST", "/agent/requests", json_body=body)
+        connection = await self.connection_set() if self.connection_set else None
+        response = await self._request(
+            "POST", "/agent/requests", json_body=body, connection=connection
+        )
         return self._view(_validate_response(response, _AgentRun))
 
     async def refresh(self, run_id: str) -> AgentView:
@@ -254,9 +265,12 @@ class HTTPAgentClient:
         *,
         json_body: dict[str, JsonValue] | None = None,
         approval: bool = False,
+        connection: str | None = None,
     ) -> httpx.Response:
         token = self.token() if callable(self.token) else self.token
         headers = {"Authorization": f"Bearer {token}"} if token else {}
+        if connection:
+            headers["X-Connection-Set"] = connection
         async with httpx.AsyncClient(
             timeout=30,
             follow_redirects=False,

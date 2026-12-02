@@ -1,6 +1,9 @@
 """The approved execution API binds session, run, proposal and connections."""
 
+import asyncio
 from contextlib import contextmanager
+
+import httpx
 import time
 
 import pytest
@@ -8,13 +11,19 @@ from unittest.mock import Mock
 from app.models import Event
 from fastapi.testclient import TestClient
 
-from agent_service.contracts import AgentRequest, StoredRun
+from agent_service.approvals import HttpProposalRegistrar
+from agent_service.contracts import AgentRequest, ModelDecision, StoredRun, ToolCall
+from agent_service.main import create_agent_app
+from agent_service.model import ScriptedModel
 from agent_service.store import SQLiteRunStore
 from app.approvals import ApprovalStore
 from app.identity import IdentityStore
 from app.main import create_app
 from app.provider_connections import ProviderConnection, ProviderConnectionStore
 from app.user_workflow import UserWorkflowResolver
+from interface.account_client import HTTPAccountClient
+from interface.agent_client import HTTPAgentClient
+from tests.agent.conftest import ControlledApi, build_service
 from tests.test_project_kickoff_workflow import configured_workflow
 
 
@@ -313,3 +322,110 @@ def test_approval_and_execution_are_bound_to_owner_and_connection_set(
             client.post(second_path + "/execute", headers=headers_a).status_code == 403
         )
         assert len(calls) == 1
+
+
+def test_signed_in_client_registers_and_executes_via_actual_agent_api(
+    tmp_path, monkeypatch
+):
+    identities = IdentityStore(tmp_path / "identity.db")
+    token = identities.create_session(
+        "fixture", expires_at=int(time.time()) + 600
+    ).token
+    owner = identities.authenticate(token)
+    assert owner
+    connections = ProviderConnectionStore(tmp_path / "connections.db", b"k" * 32)
+    for provider in ("storage", "issue_tracker", "calendar"):
+        connections.connect(
+            owner, provider, ProviderConnection("fixture-target", "", None, b"fixture")
+        )
+    workflow, calls, *_ = configured_workflow()
+
+    @contextmanager
+    def build(_connections):
+        yield workflow
+
+    monkeypatch.setattr(
+        "app.main.configured_resolver",
+        lambda *args, **kwargs: UserWorkflowResolver(connections, build),
+    )
+    runs = SQLiteRunStore(tmp_path / "agent.sqlite3")
+    application = create_app(
+        connections=connections,
+        dropbox_app_key="fixture",
+        dropbox_app_secret="fixture",
+        approval_store=ApprovalStore(tmp_path / "approvals.db"),
+        owns_run=lambda owner, run: runs.owns_run(run, owner),
+    )
+    application.state.identity_store = identities
+    decision = ModelDecision(
+        action="tool_call",
+        message="Review",
+        tool_call=ToolCall(
+            call_id="first",
+            name="propose_project_kickoff",
+            arguments={
+                "event": {
+                    "title": "Kickoff",
+                    "start": "2030-01-07T15:00:00Z",
+                    "end": "2030-01-07T16:00:00Z",
+                },
+                "document_path": "/controlled.md",
+                "document_content": "agenda",
+                "issue_title": "Follow up",
+            },
+        ),
+    )
+    service = build_service(tmp_path, ScriptedModel([decision]), ControlledApi())
+    with TestClient(application) as api:
+
+        def forward(target, request):
+            response = target.request(
+                request.method,
+                request.url.path,
+                headers=dict(request.headers),
+                content=request.content,
+            )
+            return httpx.Response(response.status_code, content=response.content)
+
+        @contextmanager
+        def registrar(bearer, connection_set):
+            with httpx.Client(
+                base_url="http://testserver/approved/",
+                headers={"Authorization": f"Bearer {bearer}"},
+                transport=httpx.MockTransport(lambda request: forward(api, request)),
+            ) as client:
+                yield HttpProposalRegistrar(client, connection_set)
+
+        with TestClient(create_agent_app(service, identities, registrar)) as agent:
+
+            async def scenario():
+                transport = httpx.MockTransport(
+                    lambda request: forward(
+                        agent if request.url.port == 8001 else api, request
+                    )
+                )
+                account = HTTPAccountClient(
+                    "http://localhost:8000", token=token, transport=transport
+                )
+                client = HTTPAgentClient(
+                    "http://localhost:8001",
+                    account.session_token,
+                    connection_set=account.connection_set,
+                    approval_url="http://localhost:8000/approved",
+                    transport=transport,
+                )
+                view = await client.submit("Prepare kickoff")
+                assert view.proposal and "approve" in view.available_decisions
+                assert calls == []
+                result = await client.decide(
+                    view.run_id,
+                    view.proposal.proposal_id,
+                    view.proposal.digest,
+                    "approve",
+                    "",
+                )
+                assert result.state == "succeeded"
+                assert (await client.refresh(view.run_id)).state == "succeeded"
+                assert calls == ["storage", "issue_tracker", "calendar"]
+
+            asyncio.run(scenario())
