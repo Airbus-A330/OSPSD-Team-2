@@ -424,6 +424,38 @@ def test_authenticated_proposal_approval_and_refresh_use_authoritative_api() -> 
     ]
 
 
+def test_refresh_clears_authority_when_run_no_longer_returns_authoritative_proposal() -> (
+    None
+):
+    payload = agent_run_payload()
+    proposal = payload["proposal"]
+    assert isinstance(proposal, dict)
+    proposal["authoritative"] = True
+
+    def handler(request):
+        if request.url.path == "/agent/requests":
+            return httpx.Response(200, json=payload)
+        assert request.url.path == "/agent/runs/run-1"
+        proposal["authoritative"] = False
+        return httpx.Response(
+            200, json={"request": {}, "result": payload, "cancelled": False}
+        )
+
+    async def scenario():
+        client = HTTPAgentClient(
+            "https://agent.example.test",
+            "session",
+            approval_url="https://api.example.test/approved",
+            transport=httpx.MockTransport(handler),
+        )
+        assert "approve" in (await client.submit("Prepare kickoff")).available_decisions
+        assert (await client.refresh("run-1")).available_decisions == ("reject",)
+        with pytest.raises(ValueError, match="approval execution is not available"):
+            await client.decide("run-1", "proposal-1", "a" * 64, "approve", "")
+
+    asyncio.run(scenario())
+
+
 def test_agent_client_refuses_unimplemented_approval_without_http_request() -> None:
     calls = 0
 

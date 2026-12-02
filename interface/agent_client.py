@@ -116,6 +116,10 @@ class HTTPAgentClient:
         """Read durable agent status without rerunning model or tools."""
         response = await self._request("GET", f"/agent/runs/{quote(run_id, safe='')}")
         stored = _validate_response(response, _StoredAgentRun)
+        if stored.result is not None and stored.result.run_id != run_id:
+            raise httpx.DecodingError(
+                "Agent status returned the wrong run", request=response.request
+            )
         if stored.result is not None and stored.result.conversation_id is not None:
             self._conversation_id = stored.result.conversation_id
         if stored.execution is not None:
@@ -154,10 +158,6 @@ class HTTPAgentClient:
                 run_id,
                 "preparing",
                 "No final result is recorded. Work may be running or interrupted; it is not replayed automatically.",
-            )
-        if stored.result.run_id != run_id:
-            raise httpx.DecodingError(
-                "Agent status returned the wrong run", request=response.request
             )
         return self._view(stored.result)
 
@@ -230,7 +230,15 @@ class HTTPAgentClient:
         response = await self._request(
             "POST", f"/proposals/{proposal}/execute", approval=True
         )
-        view = _execution_view(run_id, response.json())
+        result = response.json()
+        if not isinstance(result, dict) or (result.get("id"), result.get("digest")) != (
+            proposal_id,
+            digest,
+        ):
+            raise httpx.DecodingError(
+                "Execution returned a different proposal", request=response.request
+            )
+        view = _execution_view(run_id, result)
         if view is None:
             raise httpx.DecodingError(
                 "Execution returned no outcome", request=response.request
@@ -267,6 +275,8 @@ class HTTPAgentClient:
     def _view(self, run: _AgentRun) -> AgentView:
         if run.conversation_id is not None:
             self._conversation_id = run.conversation_id
+        self._authoritative.discard(run.run_id)
+        self._proposals.pop(run.run_id, None)
         proposal = _proposal_view(run.proposal) if run.proposal is not None else None
         if proposal is not None:
             self._proposals[run.run_id] = (proposal.proposal_id, proposal.digest)
