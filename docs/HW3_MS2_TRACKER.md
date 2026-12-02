@@ -36,7 +36,7 @@ composition is explicitly supplied.
 | DB conversations/runs/proposals/approvals/outcomes | PASS in file-backed controlled composition — owner-indexed conversations/runs, bounded DB-loaded dialogue, usage, proposals/approvals/progress/outcomes persist; deployed durable storage still required |
 | No authoritative in-memory approval/execution state | PASS in controlled composition — agent/approval stores retain authority; client caches are presentation-only |
 | Every write creates a structured proposal | PASS in controlled composition — actual default/hosted legacy paths deny writes before setup; approved kickoff dispatch uses an exact stored proposal |
-| Approval bound to authenticated owner and exact proposal | PASS with controlled verified identities and HTTP bridge; real credential verification remains #96 |
+| Approval bound to authenticated owner and exact proposal | PASS with controlled verified identities and HTTP bridge; #96's real Google session passed in isolation, not yet in the integrated approval path |
 | Altering proposal invalidates approval | PASS in ledger — superseding and every changed action field tested |
 | Expired approvals rejected | PASS in ledger/approval API server-time checks |
 | Replayed approvals rejected | PASS in ledger/HTTP restart and concurrent-claim checks |
@@ -125,8 +125,11 @@ branch's current Git revision, not inferred from these local test counts.
 - [Controlled #96/#97 auth seam check](evidence/security/2026-12-02/auth-seams.md):
   **PASS** with #109 session/connection code, stubbed Google identity and
   controlled providers. This is not stock browser wiring or a merged build.
-- Production model adapter, real identity/provider/user onboarding and
-  deployment: **PENDING LIVE/EXTERNAL VERIFICATION**.
+- [Real Google sign-in and logout](evidence/security/2026-12-02/google-signin.md):
+  **PASS** in an isolated local Chrome probe using #109 identity routes. This
+  did not exercise the stock UI or approve a write.
+- Production model adapter, integrated browser sign-in/approval, live provider
+  onboarding and deployment: **PENDING LIVE/EXTERNAL VERIFICATION**.
 
 Default/hosted legacy writes now return 403 and the default agent's business
 routes require identity composition. This is an intentional security contract
