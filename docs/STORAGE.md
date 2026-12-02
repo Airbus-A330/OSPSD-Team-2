@@ -271,3 +271,15 @@ production bucket or treat it as hosted three-provider evidence.
    records, then clean up only those records.
 5. Retain both sanitized reports with the shared image digest. If either write
    is uncertain, stop and reconcile rather than replaying the whole workflow.
+
+
+## Kickoff path casing
+
+The kickoff request accepts only paths unchanged by Python `str.lower()`.
+Uppercase/titlecase paths are rejected before provider setup with 422 and a
+lowercase-path instruction; the service never silently rewrites a destination.
+This prevents ASCII case-only variants from creating distinct S3 documents while
+Dropbox would conflict. Repeating an accepted path still yields 409 on conflict.
+This does not promise identical Unicode normalization/case-folding across
+providers or atomic concurrent creation. Existing mixed-case files are not
+renamed or migrated; inspect them before submitting a lowercase replacement.

@@ -337,15 +337,50 @@ def test_nonportable_document_path_is_rejected_before_provider_setup(
         service.create_issue.assert_not_called()
 
 
-def test_mixed_case_document_path_is_preserved(
+@pytest.mark.parametrize("selection", ["team3", "team6"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/Kickoff.md",
+        "/projects/Alpha/kickoff.md",
+        "/kickoff.MD",
+        "/Équipe.md",
+        "/ǅelta.md",
+    ],
+)
+def test_uppercase_document_path_is_rejected_before_provider_setup(
     resources: tuple[dict[str, Mock], list[str]],
+    monkeypatch: pytest.MonkeyPatch,
+    selection: str,
+    path: str,
 ) -> None:
-    path = "/Projects/Alpha/Kickoff.md"
+    monkeypatch.setenv("STORAGE_IMPLEMENTATION", selection)
     with TestClient(create_app()) as client:
         response = client.post(
             "/workflows/project-kickoff", json={**BODY, "document_path": path}
         )
+    assert response.status_code == 422
+    assert response.json()["error"] == {
+        "code": "invalid_input",
+        "message": "Document path must use lowercase letters",
+        "retryable": False,
+    }
+    assert path not in response.text
+    assert resources[1] == []
+    for service in resources[0].values():
+        service.create.assert_not_called()
+        service.create_issue.assert_not_called()
 
+
+@pytest.mark.parametrize("path", ["/projects/alpha/kickoff.md", "/équipe/会议-123.md"])
+def test_lowercase_document_path_is_preserved(
+    resources: tuple[dict[str, Mock], list[str]],
+    path: str,
+) -> None:
+    with TestClient(create_app()) as client:
+        response = client.post(
+            "/workflows/project-kickoff", json={**BODY, "document_path": path}
+        )
     assert response.status_code == 201
     resources[0]["storage"].create.assert_called_once_with(
         path, str(BODY["document_content"]).encode("utf-8")

@@ -6,6 +6,7 @@ from typing import Literal, Protocol
 from calendar_contract import CalendarError, CreateEvent, ErrorCode, Event
 from issue_tracker_contract.models import MAX_TITLE_LENGTH
 from pydantic import BaseModel, ConfigDict, Field, StrictStr, field_validator
+from pydantic_core import PydanticCustomError
 
 from app.errors import ProviderFailureError, ServiceError, StorageConflictError
 
@@ -60,7 +61,11 @@ class ProjectKickoffRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     event: CreateEvent
-    document_path: StrictStr = Field(min_length=1, pattern=r"^/")
+    document_path: StrictStr = Field(
+        min_length=1,
+        pattern=r"^/",
+        description="Absolute document path using lowercase letters; never normalized",
+    )
     document_content: StrictStr = Field(min_length=1)
     issue_title: StrictStr = Field(
         min_length=1, max_length=MAX_TITLE_LENGTH, pattern=r"\S"
@@ -74,6 +79,11 @@ class ProjectKickoffRequest(BaseModel):
             segment in {"", ".", ".."} for segment in value[1:].split("/")
         ):
             raise ValueError("Document path contains an invalid segment")
+        # Reject rather than rewrite the caller's intended destination.
+        if value != value.lower():
+            raise PydanticCustomError(
+                "document_path_case", "Document path must use lowercase letters"
+            )
         return value
 
     @field_validator("document_content")

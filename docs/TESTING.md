@@ -106,7 +106,8 @@ construction preflight, reverse cleanup on success/failure, explicit controlled
 selection for all three steps, rejection of invalid mode/fault combinations,
 existing Calendar/Storage selectors before auth, input validation before client
 setup, configured Team 4 Issue Tracker construction, and OpenAPI request/response
-shapes. Portable path cases, path-case preservation, the decimal 150 MB UTF-8
+shapes. Portable path cases, uppercase/titlecase rejection before provider setup for both storage selectors,
+lowercase/uncased Unicode preservation, the decimal 150 MB UTF-8
 byte boundary, and multibyte content are rejected or accepted before setup as
 documented.
 Changing only controlled configuration changes the failing step; this is not
