@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from html.parser import HTMLParser
+from typing import Literal
 
 from calendar_contract import CreateEvent, Event
 from fastapi import FastAPI
@@ -148,15 +149,33 @@ class FakeAccount:
     async def status(self) -> AccountView:
         return self.view
 
-    async def act(self, action: str, provider: str) -> AccountView:
-        self.actions.append((action, provider))
+    async def sign_in(self, credential: str) -> AccountView:
+        self.actions.append(("sign_in", credential))
+        return self._connected("attention")
+
+    async def authorize(self, provider: str) -> str:
+        self.actions.append(("reconnect", provider))
+        return "https://accounts.example/authorize"
+
+    async def disconnect(self, provider: str) -> AccountView:
+        self.actions.append(("disconnect", provider))
+        return self._connected("disconnected")
+
+    async def logout(self) -> AccountView:
+        self.actions.append(("logout", ""))
+        self.view = AccountView(False, "Signed out")
+        return self.view
+
+    def _connected(
+        self, state: Literal["connected", "disconnected", "attention", "unavailable"]
+    ) -> AccountView:
         self.view = AccountView(
             True,
             "Test user",
             (
                 ConnectionView(
                     "Calendar",
-                    "disconnected" if action == "disconnect" else "attention",
+                    state,
                     "Reconnect required",
                 ),
             ),

@@ -17,6 +17,7 @@ from app.provider_oauth import OAuthError
 def test_callback_uses_stored_owner_and_never_returns_credentials(
     tmp_path, monkeypatch, provider
 ):
+    monkeypatch.setenv("PROVIDER_OAUTH_RETURN_URL", "https://ui.example/account")
     identities = IdentityStore(tmp_path / "identity.db")
     token_a = identities.create_session("a", expires_at=int(time.time()) + 100).token
     token_b = identities.create_session("b", expires_at=int(time.time()) + 100).token
@@ -68,7 +69,7 @@ def test_callback_uses_stored_owner_and_never_returns_credentials(
             params={"state": state, "code": "short-lived-code", "owner": owner_b},
         )
         assert response.status_code == 303
-        assert response.headers["location"] == "/"
+        assert response.headers["location"] == "https://ui.example/account"
         assert "private-refresh-token" not in response.text
         assert connections.get(owner_a, provider) is not None
         assert connections.get(owner_b, provider) is None

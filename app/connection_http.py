@@ -1,9 +1,11 @@
 """Authenticated registration and local disconnection of provider connections."""
 
 import json
+import os
 import re
 import time
 from typing import Literal
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import RedirectResponse
@@ -20,6 +22,30 @@ from app.provider_connections import (
 
 router = APIRouter(prefix="/connections")
 Provider = Literal["calendar", "storage", "issue_tracker"]
+
+
+def _authorization_return_url() -> str:
+    """Return the statically configured UI destination after OAuth callback."""
+    value = os.getenv("PROVIDER_OAUTH_RETURN_URL", "").strip()
+    if not value:
+        return "/"
+    parsed = urlsplit(value)
+    if (
+        not parsed.hostname
+        or parsed.username
+        or parsed.password
+        or parsed.query
+        or parsed.fragment
+        or (
+            parsed.scheme != "https"
+            and not (
+                parsed.scheme == "http"
+                and parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+            )
+        )
+    ):
+        raise ValueError("Invalid provider return URL")
+    return value
 
 
 class ConnectionRegistration(BaseModel):
@@ -105,7 +131,7 @@ def callback(
             ),
         )
         return RedirectResponse(
-            "/",
+            _authorization_return_url(),
             status_code=303,
             headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
         )

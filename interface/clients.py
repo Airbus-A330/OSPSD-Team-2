@@ -1,6 +1,7 @@
 """HTTP workflow client and small handoff contracts for unfinished services."""
 
 from dataclasses import dataclass, field
+from collections.abc import Callable
 from typing import Literal, Protocol
 from urllib.parse import urlsplit
 
@@ -149,7 +150,7 @@ class HTTPWorkflowClient:
     def __init__(
         self,
         base_url: str,
-        token: str = "",
+        token: str | Callable[[], str] = "",
         *,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
@@ -161,7 +162,8 @@ class HTTPWorkflowClient:
         )
 
     async def kickoff(self, request: ProjectKickoffRequest) -> ExecutionView:
-        headers = {"Authorization": f"Bearer {self.token}"} if self.token else {}
+        token = self.token() if callable(self.token) else self.token
+        headers = {"Authorization": f"Bearer {token}"} if token else {}
         try:
             async with httpx.AsyncClient(
                 timeout=90,
@@ -248,12 +250,13 @@ class AccountView:
 
 
 class AccountClient(Protocol):
-    """Per-browser account adapter supplied by the authentication owner."""
+    """Per-browser adapter for Team 2's identity and connection API."""
 
     async def status(self) -> AccountView: ...
-    async def act(
-        self, action: Literal["sign_in", "reconnect", "disconnect"], provider: str
-    ) -> AccountView: ...
+    async def sign_in(self, credential: str) -> AccountView: ...
+    async def authorize(self, provider: str) -> str: ...
+    async def disconnect(self, provider: str) -> AccountView: ...
+    async def logout(self) -> AccountView: ...
 
 
 def validate_service_url(base_url: str, setting: str) -> None:

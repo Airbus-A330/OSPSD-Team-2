@@ -10,6 +10,7 @@ import pytest
 from calendar_contract import CreateEvent
 
 from app.workflows import ProjectKickoffRequest
+from interface.account_client import HTTPAccountClient
 from interface.agent_client import HTTPAgentClient
 from interface.clients import HTTPWorkflowClient, workflow_response
 from interface.tests.support import FORM
@@ -97,6 +98,26 @@ def test_http_client_calls_only_configured_api_once_and_keeps_token_off_payload(
     assert "test-api-access" not in repr(view)
 
 
+def test_http_clients_read_current_session_token_for_each_request() -> None:
+    observed: list[str] = []
+    token = "first"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        observed.append(request.headers["authorization"])
+        return httpx.Response(200, json=agent_run_payload())
+
+    client = HTTPAgentClient(
+        "https://agent.example.test",
+        lambda: token,
+        transport=httpx.MockTransport(handler),
+    )
+    asyncio.run(client.submit("first request"))
+    token = "second"
+    asyncio.run(client.submit("second request"))
+
+    assert observed == ["Bearer first", "Bearer second"]
+
+
 @pytest.mark.parametrize(
     "url",
     [
@@ -110,6 +131,98 @@ def test_http_client_calls_only_configured_api_once_and_keeps_token_off_payload(
 def test_service_url_requires_secure_remote_transport(url: str) -> None:
     with pytest.raises(ValueError):
         HTTPWorkflowClient(url)
+
+
+def test_account_client_signs_in_and_manages_only_sanitized_connections() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.url.path == "/auth/google":
+            assert request.headers.get("authorization") is None
+            return httpx.Response(
+                200,
+                json={
+                    "access_token": "application-session",
+                    "token_type": "bearer",
+                    "expires_at": 2_000_000_000,
+                },
+            )
+        assert request.headers["authorization"] == "Bearer application-session"
+        if request.url.path.endswith("/authorize"):
+            return httpx.Response(
+                200,
+                json={"authorization_url": "https://accounts.example/authorize"},
+            )
+        if request.method == "DELETE":
+            return httpx.Response(
+                200,
+                json={"state": "disconnected", "remote_revocation": "revoked"},
+            )
+        if request.url.path == "/auth/logout":
+            return httpx.Response(204)
+        return httpx.Response(
+            200,
+            json={
+                "connection_set_id": "set-1",
+                "providers": {
+                    "calendar": {
+                        "status": "connected",
+                        "needs_reconnect": False,
+                    },
+                    "storage": None,
+                    "issue_tracker": {
+                        "status": "needs_attention",
+                        "needs_reconnect": True,
+                    },
+                },
+            },
+        )
+
+    account = HTTPAccountClient(
+        "https://api.example.test", transport=httpx.MockTransport(handler)
+    )
+    view = asyncio.run(account.sign_in("google-id-credential"))
+    assert view.signed_in
+    assert [item.state for item in view.connections] == [
+        "connected",
+        "disconnected",
+        "attention",
+    ]
+    assert account.access_token() == "application-session"
+    assert (
+        asyncio.run(account.authorize("storage"))
+        == "https://accounts.example/authorize"
+    )
+    assert asyncio.run(account.disconnect("calendar")).signed_in
+    assert not asyncio.run(account.logout()).signed_in
+    assert account.access_token() == ""
+    assert b"application-session" not in requests[0].content
+
+
+def test_account_client_discards_expired_session() -> None:
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return httpx.Response(
+                200,
+                json={
+                    "access_token": "expired-session",
+                    "token_type": "bearer",
+                    "expires_at": 2_000_000_000,
+                },
+            )
+        return httpx.Response(401)
+
+    account = HTTPAccountClient(
+        "https://api.example.test", transport=httpx.MockTransport(handler)
+    )
+    view = asyncio.run(account.sign_in("google-id-credential"))
+    assert not view.signed_in
+    assert account.access_token() == ""
 
 
 def test_client_import_boundary_has_no_provider_database_or_workflow_execution() -> (

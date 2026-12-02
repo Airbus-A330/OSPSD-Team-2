@@ -186,7 +186,6 @@ def test_environment_composition_connects_agent_without_exposing_token(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("INTERFACE_AGENT_URL", "http://127.0.0.1:8001")
-    monkeypatch.setenv("INTERFACE_AGENT_TOKEN", "controlled-agent-secret")
     monkeypatch.setenv("INTERFACE_SECURE_COOKIE", "1")
 
     client = TestClient(create_environment_app(), base_url="https://testserver")
@@ -194,7 +193,9 @@ def test_environment_composition_connects_agent_without_exposing_token(
 
     assert response.status_code == 200
     assert "Natural-language help is not connected yet" not in response.text
-    assert "controlled-agent-secret" not in response.text
+    assert "Account sign-in and connection management are not integrated" not in (
+        response.text
+    )
     assert "Secure" in response.headers["set-cookie"]
 
 
@@ -283,11 +284,14 @@ def test_account_controls_use_adapter_reported_status() -> None:
     account = FakeAccount()
     client = TestClient(create_app(account_factory=lambda: account))
     assert "Signed out" in post(client, "account_status").text
-    assert "Signed in" in post(client, "sign_in").text
+    assert "Signed in" in post(client, "sign_in", credential="google-id-token").text
     assert "attention" in client.get("/").text
     assert post(client, "disconnect", provider="Unknown").status_code == 409
     assert "disconnected" in post(client, "disconnect", provider="Calendar").text
-    assert account.actions == [("sign_in", ""), ("disconnect", "Calendar")]
+    assert account.actions == [
+        ("sign_in", "google-id-token"),
+        ("disconnect", "Calendar"),
+    ]
 
 
 def test_lost_agent_decision_disables_approval_until_service_refresh() -> None:

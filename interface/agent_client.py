@@ -1,6 +1,7 @@
 """HTTP adapter for the separate agent service's implemented contract."""
 
 import json
+from collections.abc import Callable
 from typing import Literal
 from urllib.parse import quote
 
@@ -75,7 +76,7 @@ class HTTPAgentClient:
     def __init__(
         self,
         base_url: str,
-        token: str = "",
+        token: str | Callable[[], str] = "",
         *,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
@@ -139,7 +140,8 @@ class HTTPAgentClient:
         *,
         json_body: dict[str, JsonValue] | None = None,
     ) -> httpx.Response:
-        headers = {"Authorization": f"Bearer {self.token}"} if self.token else {}
+        token = self.token() if callable(self.token) else self.token
+        headers = {"Authorization": f"Bearer {token}"} if token else {}
         async with httpx.AsyncClient(
             timeout=30,
             follow_redirects=False,

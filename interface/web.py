@@ -6,7 +6,6 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Literal
 from urllib.parse import parse_qs
 
 import httpx
@@ -20,6 +19,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.responses import Response
 
 from app.workflows import ProjectKickoffRequest
+from interface.account_client import HTTPAccountClient
 from interface.agent_client import HTTPAgentClient
 from interface.clients import (
     AccountClient,
@@ -57,6 +57,7 @@ class BrowserSession:
     result: ExecutionView | None = None
     executing: bool = False
     notice: str = ""
+    workflow: WorkflowClient | None = None
     agent: AgentClient | None = None
     agent_view: AgentView | None = None
     agent_pending: bool = False
@@ -69,6 +70,10 @@ def create_app(
     *,
     agent_factory: Callable[[], AgentClient] | None = None,
     account_factory: Callable[[], AccountClient] | None = None,
+    session_factory: Callable[
+        [], tuple[WorkflowClient, AgentClient | None, AccountClient | None]
+    ]
+    | None = None,
     secure_cookie: bool = False,
     demo: bool = False,
 ) -> FastAPI:
@@ -117,9 +122,18 @@ def create_app(
             if len(sessions) >= 128:
                 raise HTTPException(503, "The interface is busy. Please try later.")
             key = secrets.token_urlsafe(32)
+            if session_factory:
+                session_workflow, session_agent, session_account = session_factory()
+            else:
+                session_workflow, session_agent, session_account = (
+                    api,
+                    agent_factory() if agent_factory else None,
+                    account_factory() if account_factory else None,
+                )
             sessions[key] = BrowserSession(
-                agent=agent_factory() if agent_factory else None,
-                account=account_factory() if account_factory else None,
+                workflow=session_workflow,
+                agent=session_agent,
+                account=session_account,
             )
         sessions[key].touched = now
         return key, sessions[key]
@@ -131,7 +145,10 @@ def create_app(
         response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"
         response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'"
+            "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; "
+            "frame-src https://accounts.google.com/gsi/; connect-src 'self' "
+            "https://accounts.google.com/gsi/; style-src 'self'; frame-ancestors 'none'; "
+            "form-action 'self'; base-uri 'none'"
         )
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
@@ -153,6 +170,7 @@ def create_app(
                 fields=FIELDS,
                 step_labels=STEP_LABELS,
                 demo=demo,
+                google_client_id=os.getenv("GOOGLE_SIGNIN_CLIENT_ID", ""),
             )
         )
         response.set_cookie(
@@ -263,7 +281,9 @@ def create_app(
                 # Retain uncertainty even if this UI request is interrupted.
                 session.result = uncertain_result()
                 try:
-                    session.result = await api.kickoff(session.draft)
+                    if session.workflow is None:
+                        raise HTTPException(503, "The API service is unavailable.")
+                    session.result = await session.workflow.kickoff(session.draft)
                 finally:
                     session.executing = False
         elif kind == "new":
@@ -350,7 +370,13 @@ def create_app(
                 session.notice = "The agent could not confirm the request. Refresh its status before taking another action."
             finally:
                 session.agent_pending = False
-        elif kind in {"account_status", "sign_in", "reconnect", "disconnect"}:
+        elif kind in {
+            "account_status",
+            "sign_in",
+            "reconnect",
+            "disconnect",
+            "logout",
+        }:
             if session.account is None:
                 raise HTTPException(
                     503,
@@ -359,8 +385,17 @@ def create_app(
             try:
                 if kind == "account_status":
                     session.account_view = await session.account.status()
+                elif kind == "sign_in":
+                    credential = form.get("credential", "")
+                    if not credential:
+                        raise HTTPException(
+                            422, "Google sign-in did not return a credential."
+                        )
+                    session.account_view = await session.account.sign_in(credential)
+                elif kind == "logout":
+                    session.account_view = await session.account.logout()
                 else:
-                    if kind != "sign_in" and (
+                    if (
                         session.account_view is None
                         or not session.account_view.signed_in
                         or form.get("provider")
@@ -372,17 +407,13 @@ def create_app(
                             409,
                             "Refresh your account status before changing a connection.",
                         )
-                    account_action: Literal["sign_in", "reconnect", "disconnect"] = (
-                        "sign_in"
-                        if kind == "sign_in"
-                        else "reconnect"
-                        if kind == "reconnect"
-                        else "disconnect"
-                    )
-                    session.account_view = await session.account.act(
-                        account_action, form.get("provider", "")
-                    )
-            except httpx.HTTPError:
+                    provider = form.get("provider", "")
+                    if kind == "reconnect":
+                        return RedirectResponse(
+                            await session.account.authorize(provider), status_code=303
+                        )
+                    session.account_view = await session.account.disconnect(provider)
+            except (httpx.HTTPError, ValueError):
                 session.account_view = None
                 session.notice = "Account status is unavailable. Refresh status before changing a connection."
         else:
@@ -394,17 +425,19 @@ def create_app(
 
 def create_environment_app() -> FastAPI:
     """Compose the UI from environment settings without inventing service APIs."""
+    api_url = os.getenv("INTERFACE_API_URL", "http://127.0.0.1:8000")
     agent_url = os.getenv("INTERFACE_AGENT_URL", "").strip()
-    agent_factory: Callable[[], AgentClient] | None = None
-    if agent_url:
-        token = os.getenv("INTERFACE_AGENT_TOKEN", "")
 
-        def configured_agent() -> AgentClient:
-            return HTTPAgentClient(agent_url, token)
+    def configured_session() -> tuple[
+        WorkflowClient, AgentClient | None, AccountClient | None
+    ]:
+        account = HTTPAccountClient(api_url)
+        workflow = HTTPWorkflowClient(api_url, account.access_token)
+        agent = HTTPAgentClient(agent_url, account.access_token) if agent_url else None
+        return workflow, agent, account
 
-        agent_factory = configured_agent
     return create_app(
-        agent_factory=agent_factory,
+        session_factory=configured_session,
         secure_cookie=os.getenv("INTERFACE_SECURE_COOKIE") == "1",
     )
 
