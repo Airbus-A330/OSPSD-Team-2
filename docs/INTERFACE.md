@@ -92,8 +92,9 @@ The token stays in the Python client's outbound Authorization header.
 `make interface-run` binds to loopback, port 8002, with access logging disabled.
 This is a single-test-account preview. **Do not publicly deploy it** before
 per-user authentication, backend approval enforcement, HTTPS/cookie configuration,
-and durable run/reconciliation APIs are integrated. The API deployment and Docker
-entry point are unchanged. The UI rejects non-local Host headers.
+and durable run/reconciliation APIs are integrated. The container defaults to the
+API; opt-in local UI/agent roles are documented in
+[the container preview guide](MS2_CONTAINER_PREVIEW.md). The UI rejects non-local Host headers.
 
 The Python web client owns HTTP requests and template rendering. The browser
 script only updates waiting text and disables duplicate clicks; it contains no
@@ -182,3 +183,9 @@ programmatic HTTP check, not a browser visual review or a human usability sessio
 Backend contracts and enforcement remain the source of truth. No provider SDK,
 database client, provider credentials, new workflow rule, or duplicated agent/auth
 subsystem is introduced by the interface.
+
+## Container packaging
+
+The shared image supports separate API, agent and UI processes. See
+[MS2 container preview](MS2_CONTAINER_PREVIEW.md) for local orchestration,
+private runtime configuration, persistence and remaining cloud-release gates.

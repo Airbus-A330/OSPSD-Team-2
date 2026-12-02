@@ -698,6 +698,12 @@ A more complicated design should solve a concrete problem.
 
 ---
 
+### MS2 container preview
+
+[Shared image and local three-service startup](docs/MS2_CONTAINER_PREVIEW.md)
+documents API/agent/UI packaging and the remaining identity/approval gates
+before cloud release. Existing Render Delivery continues to deploy the API.
+
 # License
 
 This project is licensed under the [MIT License](LICENSE).
