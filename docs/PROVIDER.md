@@ -1,5 +1,72 @@
 # Provider Integration
 
+## Milestone 2 connection registration
+
+The raw-credential `PUT /connections/{provider}` is disabled in the normal
+application. Controlled tests may explicitly enable it when constructing the
+application; it is not an end-user onboarding route. The request has
+`account_id`, `scopes`, optional `expires_at`, and a `credentials` object.
+`GET /connections` returns the
+authenticated owner's connection-set ID and non-secret status.
+`DELETE /connections/{provider}` removes the
+local credential and reports `remote_revocation: not_attempted`; revoke the
+grant at the provider separately. Server-side OAuth start and callback routes
+exist; interface wiring and live provider onboarding are not yet verified.
+
+The authenticated `POST /connections/{provider}/authorize` and `/reconnect`
+return an authorization URL. The provider callback consumes a short-lived,
+single-use state and stores credentials for its initiating owner. The callback
+redirects to `/` without credentials. Configure the application's access logs
+and reverse proxy to suppress callback query strings, which contain short-lived
+authorization codes and state. Trello authorization requires target selection
+through authenticated `PATCH /connections/issue_tracker/target`.
+
+Set `GOOGLE_CALENDAR_CLIENT_ID`, `GOOGLE_CALENDAR_CLIENT_SECRET`,
+`GOOGLE_CALENDAR_REDIRECT_URI`, `DROPBOX_APP_KEY`, `DROPBOX_APP_SECRET`,
+`DROPBOX_REDIRECT_URI`, `TRELLO_OAUTH_CLIENT_ID`, `TRELLO_OAUTH_CLIENT_SECRET`,
+and `TRELLO_OAUTH_REDIRECT_URI` in server-only configuration. Redirect URIs must
+be HTTPS. Trello scopes can be configured with `TRELLO_OAUTH_SCOPES` and must
+include `offline_access`. No live authorization has been performed.
+
+Status reports `needs_attention` and `needs_reconnect` for a missing target or
+an expired Issue Tracker credential without a refresh token. Access-token expiry
+alone does not indicate failure because the resolver can refresh. Rejected
+Google, Dropbox, or Trello refreshes persist attention and require reconnect.
+Successful token refresh preserves the connection-set revision.
+
+For manual remote revocation, open the Google Account security page and remove
+this application under third-party connections; in Dropbox settings, remove it
+under connected apps; in Trello account settings, revoke the application's
+authorization under applications. Confirm the grant is absent in the provider
+account after disconnecting locally. Provider interfaces and the scope of a
+revocation can change; this procedure remains **PENDING LIVE/EXTERNAL
+VERIFICATION**.
+
+Each connect, reconnect, or disconnect rotates the owner's connection-set ID.
+An approval bound to the previous ID cannot execute after that change; fetch
+the current ID and obtain a new approval for the revised provider targets.
+
+The OAuth flow stores Calendar and Dropbox user refresh credentials encrypted;
+application client secrets remain server configuration. Trello OAuth stores its
+access and refresh tokens encrypted; its `account_id` is the selected list ID.
+The application operator supplies `PROVIDER_CONNECTION_DATABASE`
+and `PROVIDER_ENCRYPTION_KEY` (base64-encoded 32 random bytes), keeping the key
+separate from the database and backups. `IDENTITY_DATABASE`,
+`GOOGLE_SIGNIN_CLIENT_ID`, `APPROVAL_DATABASE`, `AGENT_STATE_DATABASE`,
+`DROPBOX_APP_KEY`, and `DROPBOX_APP_SECRET` are also required for the configured
+approved workflow. Never commit these values or user credentials.
+
+Live verification remains pending: with two disposable users, independently
+authorize Calendar, Dropbox, and Trello, register each connection, execute an
+approved disposable kickoff, and confirm each provider shows only the intended
+user's changes. Restart the services and repeat an authorized read or workflow.
+Disconnect locally, confirm a new workflow cannot construct that connection,
+then revoke the provider grant in the provider's account settings and confirm
+that the old grant no longer works. Clean up disposable records. An external
+user must separately complete the documented onboarding without coaching;
+browser OAuth onboarding is not yet available, so that walkthrough cannot yet
+pass.
+
 This document records facts and assumptions about the selected external provider.
 
 Do not copy provider-specific behavior into `CONTRACT.md` unless it becomes part of our own public contract.

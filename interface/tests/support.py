@@ -2,12 +2,14 @@
 
 from dataclasses import dataclass
 from html.parser import HTMLParser
+from typing import Literal
 
 from calendar_contract import CreateEvent, Event
 from fastapi import FastAPI
 
 from app.errors import PermissionDeniedError, ProviderFailureError
 from app.main import create_app
+from app.identity_http import identity
 from app.workflow_composition import get_project_kickoff_workflow
 from app.workflows import DocumentResult, IssueResult, ProjectKickoffWorkflow
 from interface.clients import (
@@ -83,6 +85,7 @@ def controlled_api(
         verticals, ControlledDocuments(verticals), verticals
     )
     app = create_app()
+    app.dependency_overrides[identity] = lambda: "controlled-test-owner"
     app.dependency_overrides[get_project_kickoff_workflow] = lambda: workflow
     return app, calls
 
@@ -139,22 +142,50 @@ class FakeAgent:
 
 
 class FakeAccount:
-    def __init__(self) -> None:
+    def __init__(self, token: str = "") -> None:
         self.actions: list[tuple[str, str]] = []
-        self.view = AccountView(False, "Test account")
+        self.token = token
+        self.view = AccountView(bool(token), "Test account")
 
     async def status(self) -> AccountView:
         return self.view
 
-    async def act(self, action: str, provider: str) -> AccountView:
-        self.actions.append((action, provider))
+    def session_token(self) -> str:
+        return self.token
+
+    async def sign_in(self, credential: str) -> AccountView:
+        self.actions.append(("sign_in", credential))
+        self.token = "test-session"
+        return self._connected("attention")
+
+    async def authorize(self, provider: str) -> str:
+        self.actions.append(("reconnect", provider))
+        return "https://accounts.example/authorize"
+
+    async def disconnect(self, provider: str) -> AccountView:
+        self.actions.append(("disconnect", provider))
+        return self._connected("disconnected")
+
+    async def update_target(self, provider: str, target: str) -> AccountView:
+        self.actions.append(("target", f"{provider}:{target}"))
+        return self._connected("connected")
+
+    async def logout(self) -> AccountView:
+        self.actions.append(("logout", ""))
+        self.token = ""
+        self.view = AccountView(False, "Signed out")
+        return self.view
+
+    def _connected(
+        self, state: Literal["connected", "disconnected", "attention", "unavailable"]
+    ) -> AccountView:
         self.view = AccountView(
             True,
             "Test user",
             (
                 ConnectionView(
                     "Calendar",
-                    "disconnected" if action == "disconnect" else "attention",
+                    state,
                     "Reconnect required",
                 ),
             ),

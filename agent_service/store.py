@@ -27,6 +27,20 @@ class RunStore(Protocol):
     def is_cancelled(self, run_id: str) -> bool:
         """Return whether further work must stop for this run."""
 
+    def save_owned(
+        self,
+        run_id: str,
+        run: StoredRun,
+        owner: str,
+        conversation_id: str,
+        *,
+        existing: bool,
+    ) -> bool:
+        """Atomically create an owned run and claim or check its conversation."""
+
+    def owns_run(self, run_id: str, owner: str) -> bool:
+        """Return whether the owner can access this run."""
+
 
 class SQLiteRunStore:
     """Small SQLite-backed store that survives service restarts."""
@@ -44,6 +58,12 @@ class SQLiteRunStore:
                     finished INTEGER NOT NULL DEFAULT 0
                 )
                 """
+            )
+            connection.execute(
+                "CREATE TABLE IF NOT EXISTS agent_conversations (conversation_id TEXT PRIMARY KEY, owner TEXT NOT NULL)"
+            )
+            connection.execute(
+                "CREATE TABLE IF NOT EXISTS agent_run_owners (run_id TEXT PRIMARY KEY, owner TEXT NOT NULL)"
             )
             columns = {
                 row[1]
@@ -85,6 +105,52 @@ class SQLiteRunStore:
                     payload = excluded.payload
                 """,
                 (run_id, run.model_dump_json(), int(run.cancelled)),
+            )
+
+    def save_owned(
+        self,
+        run_id: str,
+        run: StoredRun,
+        owner: str,
+        conversation_id: str,
+        *,
+        existing: bool,
+    ) -> bool:
+        """Create an owned run only if its conversation belongs to the owner."""
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT owner FROM agent_conversations WHERE conversation_id = ?",
+                (conversation_id,),
+            ).fetchone()
+            if existing:
+                if row is None or row[0] != owner:
+                    return False
+            elif row is not None:
+                return False
+            else:
+                connection.execute(
+                    "INSERT INTO agent_conversations VALUES (?, ?)",
+                    (conversation_id, owner),
+                )
+            connection.execute(
+                "INSERT INTO agent_runs (run_id, payload, cancelled) VALUES (?, ?, ?)",
+                (run_id, run.model_dump_json(), int(run.cancelled)),
+            )
+            connection.execute(
+                "INSERT INTO agent_run_owners VALUES (?, ?)", (run_id, owner)
+            )
+        return True
+
+    def owns_run(self, run_id: str, owner: str) -> bool:
+        """Deny access to legacy unowned runs and other users' runs."""
+        with self._connection() as connection:
+            return (
+                connection.execute(
+                    "SELECT 1 FROM agent_run_owners WHERE run_id = ? AND owner = ?",
+                    (run_id, owner),
+                ).fetchone()
+                is not None
             )
 
     def finish(self, run_id: str, run: StoredRun) -> bool:

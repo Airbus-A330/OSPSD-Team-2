@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 import app.main as main
 import app.composition as composition
+from app.identity_http import identity
 from app.models import Event
 from app.providers import EventProvider
 
@@ -38,6 +39,15 @@ INVALID_VALUES: list[object] = [
     {**BODY, "end": BODY["start"]},
     {**BODY, "end": "2026-10-22T09:00:00Z"},
 ]
+
+
+@pytest.fixture(autouse=True)
+def controlled_endpoint_dependencies(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Test request validation against controlled legacy provider composition."""
+    monkeypatch.setitem(main.app.dependency_overrides, identity, lambda: "test-owner")
+    monkeypatch.setitem(
+        main.app.dependency_overrides, main.get_event_provider, main.get_event_provider
+    )
 
 
 @pytest.fixture

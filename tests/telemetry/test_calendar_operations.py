@@ -21,6 +21,8 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from opentelemetry.trace import SpanKind, StatusCode
 
 from app.event_cache import EventCache
+from app.identity_http import identity
+from app.composition import get_event_provider
 from app.main import app
 from app.telemetry.runtime import Telemetry
 
@@ -29,6 +31,15 @@ REQUEST_BODY = {
     "start": "2026-11-01T10:00:00Z",
     "end": "2026-11-01T11:00:00Z",
 }
+
+
+@pytest.fixture(autouse=True)
+def controlled_calendar_dependency():
+    """Exercise legacy CRUD telemetry with a controlled test-only provider."""
+    app.dependency_overrides[identity] = lambda: "controlled-test-owner"
+    app.dependency_overrides[get_event_provider] = get_event_provider
+    yield
+    app.dependency_overrides.clear()
 
 
 @pytest.fixture

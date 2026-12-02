@@ -13,13 +13,13 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from google.oauth2.credentials import Credentials
-from starlette.middleware import Middleware
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.credential_store import write_token_atomically
 from app.google_calendar import GOOGLE_CALENDAR_SCOPES
 from app.main import create_app
+from app.provider_oauth import OAuthError, ProviderOAuth
 
 
 class StartupConfigurationError(RuntimeError):
@@ -111,6 +111,16 @@ class HostedAccess:
         await self.app(scope, receive, send)
 
 
+def _provider_authorization_configured() -> bool:
+    """Check required OAuth application settings without contacting providers."""
+    try:
+        for provider in ("calendar", "storage", "issue_tracker"):
+            ProviderOAuth(provider)
+    except OAuthError:
+        return False
+    return True
+
+
 def create_hosted_app() -> FastAPI:
     """Wrap the existing API with deployment-only lifecycle and access checks."""
     application = create_app()
@@ -121,7 +131,6 @@ def create_hosted_app() -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[Mapping[str, object]]:
         try:
-            app.state.api_token = prepare_runtime()
             # Preserve base startup/shutdown (including telemetry) and any
             # lifespan state that the base factory exposes to requests.
             async with base_lifespan(app) as state:
@@ -135,11 +144,6 @@ def create_hosted_app() -> FastAPI:
             app.state.api_token = ""
 
     application.router.lifespan_context = lifespan
-    # Starlette runs user middleware from outermost to innermost. Append access
-    # inside existing instrumentation so early 403 responses are observable.
-    application.user_middleware.append(
-        Middleware(HostedAccess, application=application)
-    )
 
     @application.get("/healthz", include_in_schema=False)
     async def health() -> dict[str, str]:
@@ -147,7 +151,16 @@ def create_hosted_app() -> FastAPI:
 
     @application.get("/readyz", include_in_schema=False)
     async def ready() -> JSONResponse:
-        is_ready = application.state.ready
+        is_ready = (
+            application.state.ready
+            and getattr(application.state, "identity_store", None) is not None
+            and bool(os.getenv("GOOGLE_SIGNIN_CLIENT_ID", "").strip())
+            and getattr(application.state, "connection_store", None) is not None
+            and getattr(application.state, "oauth_states", None) is not None
+            and getattr(application.state, "workflow_resolver", None) is not None
+            and getattr(application.state, "approved_execution_ready", False)
+            and _provider_authorization_configured()
+        )
         return JSONResponse(
             {"status": "ready" if is_ready else "not_ready"},
             status_code=200 if is_ready else 503,

@@ -2,12 +2,13 @@
 
 from time import monotonic
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Request
 from starlette.middleware import Middleware
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.hosting import create_hosted_app
+from app.identity_http import identity_from_store
 
 # Synthetic missing-event identifier, not an identifier copied from user data.
 FAULT_EVENT_ID = "d3c0beef12344b768aab0c0d0e0f1234"
@@ -28,6 +29,14 @@ class BoundedGetFault:
             and scope["method"] == "GET"
             and scope["path"] == FAULT_PATH
         ):
+            try:
+                request = Request(scope)
+                identity_from_store(request, request.app.state.identity_store)
+            except HTTPException as error:
+                await JSONResponse(
+                    {"detail": error.detail}, status_code=error.status_code
+                )(scope, receive, send)
+                return
             now = monotonic()
             if self.started_at is None:
                 self.started_at = now

@@ -73,6 +73,14 @@ integration.
 After starting the API, run `make interface-run` and open http://127.0.0.1:8002.
 This is a local single-test-account preview, not a public multi-user release.
 
+The in-progress identity migration now requires authenticated sessions on API
+and agent routes. The per-user resolver and approval API require explicit
+runtime configuration; direct Calendar reads use the owner's connection, while
+direct Calendar mutations use the same authenticated owner boundary. Agent-proposed
+kickoff writes still require exact approval. The preview
+interface is not yet integrated with this authenticated flow.
+The identity and integration status is documented in [the design](docs/DESIGN.md#identity-and-provider-connection-migration-96).
+
 ## Requirements
 
 - **Python 3.12**
@@ -242,8 +250,8 @@ http://127.0.0.1:8000/docs
 
 The Milestone 2 agent is a separate FastAPI process. It accepts natural-language
 goals, uses a configured model through a stable interface, and may read only
-through this API service. Write requests stop at an exact proposal and cannot be
-executed until the authenticated approval layer is integrated.
+through this API service. Write requests are registered as exact proposals with
+the authoritative approval API before an owner can approve their execution.
 
 With the API service running on port 8000, configure `OPENAI_API_KEY` locally and
 start the agent on port 8001:

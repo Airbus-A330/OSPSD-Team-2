@@ -1,5 +1,6 @@
 """Provider-independent fixed workflows composed from vertical capabilities."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
@@ -241,7 +242,13 @@ class ProjectKickoffWorkflow:
     storage: DocumentCreator
     issues: IssueCreator
 
-    def run(self, request: ProjectKickoffRequest) -> ProjectKickoffResult:
+    def run(
+        self,
+        request: ProjectKickoffRequest,
+        *,
+        before_step: Callable[[], None] | None = None,
+        record_progress: Callable[[WorkflowProgress], None] | None = None,
+    ) -> ProjectKickoffResult:
         """Execute once; boundary/model failures retain progress and never replay writes.
 
         Broad catches are restricted to individual vertical calls and their result
@@ -249,6 +256,8 @@ class ProjectKickoffWorkflow:
         exception text nor provider details are copied to the public error.
         """
         progress = WorkflowProgress()
+        if before_step:
+            before_step()
         try:
             document = self.storage.create(
                 request.document_path, request.document_content.encode("utf-8")
@@ -259,17 +268,27 @@ class ProjectKickoffWorkflow:
         except Exception as error:
             raise WorkflowFailure("storage", error, progress) from None
         progress.storage = storage
+        if record_progress:
+            record_progress(progress)
+        if before_step:
+            before_step()
         try:
             issue = self.issues.create_issue(request.issue_title)
             issues = IssueStepResult(issue=IssueResult(id=issue.id, title=issue.title))
         except Exception as error:
             raise WorkflowFailure("issue_tracker", error, progress) from None
         progress.issue_tracker = issues
+        if record_progress:
+            record_progress(progress)
+        if before_step:
+            before_step()
         try:
             calendar = CalendarStepResult(event=self.calendar.create(request.event))
         except Exception as error:
             raise WorkflowFailure("calendar", error, progress) from None
         progress.calendar = calendar
+        if record_progress:
+            record_progress(progress)
         return ProjectKickoffResult(
             calendar=calendar, storage=storage, issue_tracker=issues
         )

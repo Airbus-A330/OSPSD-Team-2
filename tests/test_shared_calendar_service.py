@@ -21,6 +21,7 @@ from app.composition import get_calendar_service
 from app.errors import ProviderFailureError
 from app.google_calendar import GoogleCalendarProvider
 from app.main import create_app
+from app.identity_http import identity
 from app.models import CreateEventRequest, EventReplacement
 from app.providers import EventProvider
 
@@ -67,6 +68,7 @@ def test_http_get_accepts_a_shared_service_without_local_provider_methods() -> N
     event = Event(id="opaque-id", **CREATE)
     service.get.return_value = event
     application = create_app()
+    application.dependency_overrides[identity] = lambda: "test-owner"
     application.dependency_overrides[get_calendar_service] = lambda: service
 
     with TestClient(application) as client:

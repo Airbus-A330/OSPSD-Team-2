@@ -26,6 +26,34 @@ Provider-specific data must be translated into the service's public models befor
 
 ## HTTP API
 
+### Identity migration status
+
+Protected Calendar and workflow routes require a valid bearer session. The API
+accepts `POST /auth/google` with a Google ID-token `credential` and returns a
+one-hour application bearer session; `POST /auth/logout` revokes the presented
+session. Both services require `IDENTITY_DATABASE` pointing to the same durable
+SQLite database; the API also requires `GOOGLE_SIGNIN_CLIENT_ID` for sign-in.
+Missing or invalid sessions are rejected with 401, and missing identity
+configuration returns 503. Workflow requests identify the connection set in
+the `X-Connection-Set` header; a set owned by another user returns 404.
+
+Direct Calendar operations use the authenticated owner's Calendar connection;
+an optional `X-Connection-Set` must also belong to that owner. The legacy
+workflow route fails closed because agent-proposed kickoff writes use the
+separate exact-approval path.
+When the
+approval store, run ownership check, and per-user resolver are configured,
+`/approved/proposals` exposes the owner-scoped approval and execution path.
+Authenticated connection status and local disconnect are available as
+documented in [provider integration](PROVIDER.md#milestone-2-connection-registration).
+Browser integration and live provider verification remain incomplete. The service is not
+ready for a multi-user release. See [the design](DESIGN.md#identity-and-provider-connection-migration-96).
+
+`GET /runs/{run_id}/calendar` verifies a confirmed Calendar reference from the
+authenticated owner's stored kickoff outcome using that owner's connection.
+Another user's run returns 404. A missing reference returns 409; a disconnected
+or attention-state Calendar connection returns 503 with reconnect guidance.
+
 ### Retrieve Event
 
 **Purpose**
@@ -561,15 +589,14 @@ model/prompt versions, exact proposal when applicable, sanitized trace, and
 reported model usage. Status is one of `completed`, `needs_clarification`,
 `approval_required`, `blocked`, `limit_exhausted`, `cancelled`, or `failed`.
 
-For `approval_required`, the response includes a proposal with a generated
-proposal ID, SHA-256 digest over the canonical action, tool name, HTTP method,
-API target, exact validated changes, and expected effects. For example, the
-composed tool targets `POST /workflows/project-kickoff` and contains all event,
-document, and issue fields.
+For `approval_required`, the response includes the authoritative API-issued
+proposal ID and digest, the connection-set ID, tool name, HTTP method, API
+target, exact validated changes, and expected effects. The agent must receive
+`X-Connection-Set` when registering a proposed kickoff.
 
 This response is not approval and causes no write. Changing any exact change,
-method, or target changes the digest and requires new approval. There is no
-write-execution endpoint in this issue.
+method, target, or connection set requires a new approval. The authenticated
+owner approves and executes through the `/approved/proposals` API.
 
 `GET /agent/runs/{run_id}` reads persisted state without rerunning the model or
 tools. `POST /agent/runs/{run_id}/cancel` prevents the next step of a known run;

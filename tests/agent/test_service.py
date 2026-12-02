@@ -262,9 +262,13 @@ def test_cost_budget_stops_before_model_completion_is_accepted(
 def test_api_failure_is_structured_for_model_correction(tmp_path: Path) -> None:
     class UnavailableApi:
         def get_event(
-            self, event_id: str, *, timeout_seconds: float | None = None
+            self,
+            event_id: str,
+            *,
+            timeout_seconds: float | None = None,
+            session_token: str | None = None,
         ) -> Event:
-            del event_id, timeout_seconds
+            del event_id, timeout_seconds, session_token
             raise ApiToolError(code="api_unavailable", retryable=True)
 
     model = ScriptedModel(
@@ -336,6 +340,21 @@ class CancelOnSaveStore:
 
     def is_cancelled(self, run_id: str) -> bool:
         return self.cancelled
+
+    def save_owned(
+        self,
+        run_id: str,
+        run: StoredRun,
+        owner: str,
+        conversation_id: str,
+        *,
+        existing: bool,
+    ) -> bool:
+        self.save(run_id, run)
+        return True
+
+    def owns_run(self, run_id: str, owner: str) -> bool:
+        return self.run is not None
 
 
 def test_cancellation_stops_before_model_or_tool_use(

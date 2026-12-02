@@ -18,12 +18,18 @@ class ControlledApi:
         self.title = title
         self.event_ids: list[str] = []
         self.timeouts: list[float | None] = []
+        self.session_tokens: list[str | None] = []
 
     def get_event(
-        self, event_id: str, *, timeout_seconds: float | None = None
+        self,
+        event_id: str,
+        *,
+        timeout_seconds: float | None = None,
+        session_token: str | None = None,
     ) -> Event:
         self.event_ids.append(event_id)
         self.timeouts.append(timeout_seconds)
+        self.session_tokens.append(session_token)
         return Event(
             id=event_id,
             title=self.title,

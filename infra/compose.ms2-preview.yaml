@@ -7,10 +7,16 @@ services:
     environment:
       SERVICE_ROLE: api
       PORT: "10000"
+      IDENTITY_DATABASE: /var/data/identity.sqlite3
+      PROVIDER_CONNECTION_DATABASE: /var/data/connections.sqlite3
+      APPROVAL_DATABASE: /var/data/approvals.sqlite3
+      AGENT_STATE_DATABASE: /var/data/agent.sqlite3
     ports:
       - "127.0.0.1:8000:10000"
       - "127.0.0.1:8001:10001"
       - "127.0.0.1:8002:10002"
+    volumes:
+      - service-state:/var/data
   agent:
     image: ${MS2_IMAGE:?Set MS2_IMAGE}
     # Shared network namespace preserves the clients' loopback-only HTTP rule.
@@ -25,8 +31,9 @@ services:
       PORT: "10001"
       AGENT_API_BASE_URL: http://127.0.0.1:10000
       AGENT_STATE_DATABASE: /var/data/agent.sqlite3
+      IDENTITY_DATABASE: /var/data/identity.sqlite3
     volumes:
-      - agent-state:/var/data
+      - service-state:/var/data
   ui:
     image: ${MS2_IMAGE:?Set MS2_IMAGE}
     network_mode: service:api
@@ -42,4 +49,4 @@ services:
       INTERFACE_AGENT_URL: http://127.0.0.1:10001
       INTERFACE_SECURE_COOKIE: "0"
 volumes:
-  agent-state:
+  service-state:

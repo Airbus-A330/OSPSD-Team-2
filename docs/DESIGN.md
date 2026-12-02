@@ -114,15 +114,76 @@ Configuration, operation details, and evidence limits are documented in
 
 ## 6. Identity and trust boundaries
 
+### Identity and provider-connection migration (#96)
+
+The existing single-account endpoints are not a multi-user security boundary.
+The target request seams are `identity(Request) -> stable user ID`,
+`permission(owner, connection_set_id)`, and a context-managed
+`workflow(owner, connection_set_id)`. Every service must validate the user's
+credential; neither a supplied owner nor a service-only header proves identity.
+Runs, conversations, proposals, approvals and provider connections must be
+queried by owner, including cancellation and execution paths. Existing unowned
+records cannot be attributed to a user automatically.
+
+Provider tokens must be encrypted with an authenticated cipher, with the key
+stored separately from the database. Bind ciphertext to its owner and provider,
+and remove stored credentials on disconnect. Reconnect replaces the credential.
+Provider construction must accept the selected owner's connection directly;
+process environment mutation is unsafe for concurrent requests. Team 4 Trello
+v1.2.0 supports per-instance bearer or key/token credentials and an explicit list;
+the per-user builder validates and supplies all required values. No shared credential
+fallback is acceptable. Session revocation, expiration, recovery, and provider
+refresh must be enforced independently of approval. The current preview must
+not be presented as a multi-user release while these paths remain incomplete.
+
+The real-person onboarding walkthrough is **PENDING EXTERNAL VERIFICATION**.
+Controlled tests and a documented procedure cannot substitute for that record.
+
+Each process limits token exchanges to 10 per minute per peer, and agent
+submissions and protected connection/approval mutations to 30 per minute per
+peer and per presented session. Rejections return 429 before dispatch and log
+only the category. This is a bounded process-local safeguard, not a distributed
+limit: deployments behind a proxy need correctly configured peer addressing and
+multiple workers do not share counters.
+
+The development API exchanges a verified Google ID token for a hashed, expiring,
+revocable bearer session in SQLite and validates that session on protected API
+and agent routes. `IDENTITY_DATABASE` must name a durable database accessible to
+both services; `GOOGLE_SIGNIN_CLIENT_ID` is the expected Google token audience.
+Agent runs and their conversation IDs are owner-scoped; legacy unowned runs are
+inaccessible over HTTP. The approved execution API checks run ownership and
+stores owner-scoped exact actions and approvals, including the connection set.
+
+The workflow resolver checks connection-set ownership and loads the owner's
+encrypted Calendar, Storage and Issue Tracker connections before calling an
+injected per-user builder. Calendar and Dropbox clients can be constructed from
+per-user refresh credentials; the Issue Tracker builder uses Team 4 v1.2.0 with
+explicit credentials and list. The configured approval API claims an owned,
+approved exact action before invoking that resolver. Direct Calendar operations
+use the authenticated owner's connection; the legacy direct workflow fails
+closed. The agent forwards the validated
+session to the API over HTTPS or loopback HTTP without following redirects; the
+API validates it again. The browser does not yet implement
+sign-in or provider OAuth onboarding. Connection status and local disconnect are
+available; raw-credential registration is restricted to explicitly configured
+tests. Remote revocation is not attempted. Google account recovery belongs to Google; after a revoked or
+expired application session, sign in again with Google to obtain a new session
+for the same internal user. Revoked sessions stay revoked. Live provider verification,
+and durable production database deployment remain open. Existing process-wide provider setup is not a
+multi-user resolver and must not be enabled as a fallback.
+
 The browser is untrusted input. A server-side session may support navigation but
 is not proof of identity. The backend must derive the user from verified
 credentials, scope every run/approval/provider connection to that user, and
 reject cross-user identifiers before any provider call.
 
-Provider OAuth material and service API keys are runtime secrets. They are never
-included in prompts, tool results, browser payloads, telemetry, or repository
-evidence. The model is also untrusted: its text and tool arguments are validated
-like any other caller input.
+Provider OAuth material and service API keys are runtime secrets. They must not
+be included in prompts, tool results, telemetry, or repository evidence. The
+raw-credential registration API is disabled in the normal application. The
+server has authorization and callback routes with single-use, provider-bound
+state and encrypted PKCE verifiers; live provider behavior remains unverified.
+The model is also untrusted: its text and tool arguments
+are validated like any other caller input.
 
 ## 7. Approval and execution model
 
@@ -131,10 +192,10 @@ values, affected providers, and a digest. Editing or regenerating the proposal
 invalidates prior approval. Rejection performs no write. A durable atomic claim
 prevents two workers or a replayed approval from executing the same proposal.
 
-The current interface can display proposals and persist rejection through agent
-cancellation, but it deliberately withholds real approval until the authenticated
-approval endpoint exists. The controlled demo's confirmation is a manual UI
-baseline, not backend-enforced agent approval.
+The agent registers an exact proposal with the authoritative approval API and
+returns its issued identifier and digest. Execution requires approval by the
+same owner and revalidates the current connection set. The preview interface
+has not yet integrated this authenticated approval flow.
 
 ## 8. Persistence and recovery
 
@@ -257,12 +318,15 @@ issue link.
 
 - The agent service is implemented, but repeated real-model evaluations and a
   measured before/after improvement remain manual evidence gates.
-- Real user sign-in, provider-connection ownership, durable run/approval state,
-  and authenticated execution are not integrated.
+- The backend and agent integrate session identity and authoritative proposals;
+  the preview interface does not yet integrate the full approval flow.
+- Provider OAuth and the complete integration remain subject to live and human
+  verification. Direct Calendar operations use authenticated per-user
+  connections; agent-proposed S1 kickoff writes use the approved workflow.
 - The interface is a local single-test-account preview and has no completed
   uncoached usability record.
-- Authenticated approval execution, authoritative multi-user persistence,
-  two-user isolation, deployed end-to-end correlation, load, alert delivery,
+- Production multi-user persistence and deployment, complete API isolation
+  coverage, deployed end-to-end correlation, load, alert delivery,
   backup restoration, game day, cost measurement, and dated teardown evidence
   remain release gates.
 - Historical HW2 evidence demonstrates earlier operational capabilities but

@@ -24,6 +24,7 @@ from fastapi.testclient import TestClient
 from httpx import Response as HTTPResponse
 from app.main import create_app
 from app.composition import get_event_provider
+from app.identity_http import identity
 
 from googleapiclient.errors import HttpError  # type: ignore[import-untyped]
 from httplib2 import Response  # type: ignore[import-untyped]
@@ -153,6 +154,7 @@ def controlled_service(sdk: Mock, boundary: str, stack: ExitStack) -> CalendarSe
     if boundary == "python":
         return CalendarServiceAdapter(provider)
     application = create_app()
+    application.dependency_overrides[identity] = lambda: "controlled-test-owner"
     application.dependency_overrides[get_event_provider] = lambda: provider
     return HTTPService(stack.enter_context(TestClient(application)))
 

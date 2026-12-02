@@ -6,7 +6,7 @@ import json
 from typing import Protocol
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlsplit
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import uuid4
 
 from calendar_contract import Event
@@ -16,6 +16,13 @@ from agent_service.contracts import Proposal, ToolCall, ToolDefinition, ToolObse
 from app.workflows import ProjectKickoffRequest
 
 _MAX_API_RESPONSE_BYTES = 64_000
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    """Never forward an acting user's credential to a redirect target."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
 class ToolRejectedError(ValueError):
@@ -63,7 +70,11 @@ class ApiServiceClient(Protocol):
     """Agent-facing API operations; never a provider implementation."""
 
     def get_event(
-        self, event_id: str, *, timeout_seconds: float | None = None
+        self,
+        event_id: str,
+        *,
+        timeout_seconds: float | None = None,
+        session_token: str | None = None,
     ) -> Event:
         """Read one event through the API service."""
 
@@ -71,25 +82,33 @@ class ApiServiceClient(Protocol):
 class HttpApiServiceClient:
     """Small HTTP client for the API service's existing public contract."""
 
-    def __init__(
-        self, base_url: str, *, timeout_seconds: float, service_key: str | None = None
-    ) -> None:
+    def __init__(self, base_url: str, *, timeout_seconds: float) -> None:
         parsed = urlsplit(base_url)
         if parsed.scheme not in {"http", "https"} or not parsed.netloc:
             raise ValueError("AGENT_API_BASE_URL must be an absolute HTTP(S) URL")
         if parsed.username is not None or parsed.password is not None:
             raise ValueError("AGENT_API_BASE_URL must not contain credentials")
+        if parsed.scheme != "https" and parsed.hostname not in {
+            "127.0.0.1",
+            "::1",
+            "localhost",
+        }:
+            raise ValueError("Remote API connections require HTTPS")
         self._base_url = base_url.rstrip("/")
         self._timeout_seconds = timeout_seconds
-        self._service_key = service_key
 
     def get_event(
-        self, event_id: str, *, timeout_seconds: float | None = None
+        self,
+        event_id: str,
+        *,
+        timeout_seconds: float | None = None,
+        session_token: str | None = None,
     ) -> Event:
         """Retrieve one event without exposing headers or provider responses."""
         headers = {"Accept": "application/json"}
-        if self._service_key is not None:
-            headers["X-Service-Key"] = self._service_key
+        if not session_token:
+            raise ApiToolError(code="authentication_required", retryable=False)
+        headers["Authorization"] = f"Bearer {session_token}"
         request = Request(
             f"{self._base_url}/events/{quote(event_id, safe='')}",
             headers=headers,
@@ -99,7 +118,7 @@ class HttpApiServiceClient:
             timeout = self._timeout_seconds
             if timeout_seconds is not None:
                 timeout = min(timeout, timeout_seconds)
-            with urlopen(request, timeout=timeout) as response:  # noqa: S310
+            with build_opener(_NoRedirect()).open(request, timeout=timeout) as response:
                 payload = response.read(_MAX_API_RESPONSE_BYTES + 1)
         except HTTPError as error:
             raise ApiToolError(
@@ -174,19 +193,29 @@ class ToolRegistry:
         return [self._definitions[name] for name in sorted(self._definitions)]
 
     def execute(
-        self, call: ToolCall, *, timeout_seconds: float | None = None
+        self,
+        call: ToolCall,
+        *,
+        timeout_seconds: float | None = None,
+        session_token: str | None = None,
     ) -> ToolExecution:
         """Validate and dispatch one registered call without trusting model fields."""
         if call.name not in self._definitions:
             raise ToolRejectedError("unknown_tool")
         if call.name == "read_calendar_event":
-            return self._read_event(call, timeout_seconds=timeout_seconds)
+            return self._read_event(
+                call, timeout_seconds=timeout_seconds, session_token=session_token
+            )
         if call.name == "propose_project_kickoff":
             return self._propose_kickoff(call)
         raise AssertionError("Registered tool has no dispatcher")
 
     def _read_event(
-        self, call: ToolCall, *, timeout_seconds: float | None
+        self,
+        call: ToolCall,
+        *,
+        timeout_seconds: float | None,
+        session_token: str | None,
     ) -> ToolExecution:
         try:
             arguments = CalendarEventArguments.model_validate(call.arguments)
@@ -195,7 +224,9 @@ class ToolRegistry:
         try:
             result = CalendarEventResult(
                 event=self._api.get_event(
-                    arguments.event_id, timeout_seconds=timeout_seconds
+                    arguments.event_id,
+                    timeout_seconds=timeout_seconds,
+                    session_token=session_token,
                 )
             )
         except ApiToolError as error:

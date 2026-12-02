@@ -1,6 +1,7 @@
 """Service-role startup validation without real model/provider credentials."""
 
 import pytest
+from pathlib import Path
 
 from app.container_runtime import runtime_settings
 
@@ -48,3 +49,16 @@ def test_unknown_role_fails_closed(monkeypatch):
     monkeypatch.setenv("SERVICE_ROLE", "unknown")
     with pytest.raises(ValueError, match="SERVICE_ROLE"):
         runtime_settings()
+
+
+def test_local_services_share_only_the_documented_durable_state_volume():
+    compose = Path("infra/compose.ms2-preview.yaml").read_text()
+    for setting in (
+        "IDENTITY_DATABASE: /var/data/identity.sqlite3",
+        "PROVIDER_CONNECTION_DATABASE: /var/data/connections.sqlite3",
+        "APPROVAL_DATABASE: /var/data/approvals.sqlite3",
+        "AGENT_STATE_DATABASE: /var/data/agent.sqlite3",
+    ):
+        assert setting in compose
+    assert compose.count("service-state:/var/data") == 2
+    assert "agent-state" not in compose

@@ -14,8 +14,21 @@ from issue_tracker_contract.models import Issue
 
 from app import composition, storage_composition, workflow_composition, workflows
 from app.errors import ProviderUnavailableError
-from app.main import create_app
+from app.main import create_app as create_protected_app
+from app.identity_http import identity
+from app.workflow_composition import get_project_kickoff_workflow
 from app.workflows import IssueResult
+
+
+def create_app():
+    """Exercise legacy composition using controlled test-only dependencies."""
+    application = create_protected_app()
+    application.dependency_overrides[identity] = lambda: "test-owner"
+    application.dependency_overrides[get_project_kickoff_workflow] = (
+        get_project_kickoff_workflow
+    )
+    return application
+
 
 BODY = {
     "event": {

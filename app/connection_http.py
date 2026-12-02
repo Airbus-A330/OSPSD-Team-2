@@ -1,0 +1,270 @@
+"""Authenticated registration and local disconnection of provider connections."""
+
+import json
+import os
+import re
+import time
+from typing import Literal
+from urllib.parse import urlsplit
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import RedirectResponse
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, StrictStr
+
+from app.identity_http import identity
+from app.oauth_state import OAuthStateStore
+from app.provider_oauth import OAuthError, ProviderOAuth
+from app.provider_connections import (
+    ProviderConnection,
+    ProviderConnectionStore,
+    connection_needs_attention,
+)
+
+router = APIRouter(prefix="/connections")
+Provider = Literal["calendar", "storage", "issue_tracker"]
+
+
+def _authorization_return_url() -> str:
+    """Return the statically configured UI destination after OAuth callback."""
+    value = os.getenv("PROVIDER_OAUTH_RETURN_URL", "").strip()
+    if not value:
+        return "/"
+    parsed = urlsplit(value)
+    if (
+        not parsed.hostname
+        or parsed.username
+        or parsed.password
+        or parsed.query
+        or parsed.fragment
+        or (
+            parsed.scheme != "https"
+            and not (
+                parsed.scheme == "http"
+                and parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+            )
+        )
+    ):
+        raise ValueError("Invalid provider return URL")
+    return value
+
+
+class ConnectionRegistration(BaseModel):
+    """Credentials supplied to the server after an external authorization step."""
+
+    model_config = ConfigDict(extra="forbid")
+    account_id: StrictStr = Field(min_length=1, max_length=512, pattern=r"\S")
+    scopes: StrictStr = Field(default="", max_length=4096)
+    expires_at: int | None = None
+    credentials: dict[str, SecretStr]
+
+
+class TargetSelection(BaseModel):
+    """A non-secret provider execution target."""
+
+    model_config = ConfigDict(extra="forbid")
+    target: StrictStr = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+def _oauth_states(request: Request) -> OAuthStateStore:
+    store = getattr(request.app.state, "oauth_states", None)
+    if not isinstance(store, OAuthStateStore):
+        raise HTTPException(
+            status_code=503, detail="Provider authorization unavailable"
+        )
+    return store
+
+
+@router.post("/{provider}/authorize")
+@router.post("/{provider}/reconnect")
+def authorize(
+    provider: Provider, request: Request, owner: str = Depends(identity)
+) -> dict[str, str]:
+    """Start a provider authorization bound to the authenticated owner."""
+    try:
+        oauth = ProviderOAuth(provider)
+        state, verifier = _oauth_states(request).create(owner, provider)
+        return {"authorization_url": oauth.authorization_url(state, verifier)}
+    except OAuthError:
+        raise HTTPException(
+            status_code=503, detail="Provider authorization unavailable"
+        ) from None
+
+
+@router.get("/{provider}/callback")
+def callback(
+    provider: Provider,
+    request: Request,
+    state: str = "",
+    code: str = "",
+    error: str = "",
+) -> RedirectResponse:
+    """Consume provider state and persist credentials for its stored owner."""
+    try:
+        attempt = _oauth_states(request).consume(state, provider)
+        if error or not code or len(code) > 4096:
+            raise ValueError("Authorization denied")
+        oauth = ProviderOAuth(provider)
+        values = oauth.exchange(state, attempt.verifier, code)
+        expires_in = values.pop("_expires_in", None)
+        expires_at = int(time.time()) + int(expires_in) if expires_in else None
+        store = _store(request)
+        existing = store.get(attempt.owner, provider)
+        target = (
+            "primary"
+            if provider == "calendar"
+            else (
+                "dropbox"
+                if provider == "storage"
+                else existing.account_id
+                if existing is not None
+                else ""
+            )
+        )
+        store.connect(
+            attempt.owner,
+            provider,
+            ProviderConnection(
+                target,
+                oauth.scopes,
+                expires_at,
+                json.dumps(values, separators=(",", ":")).encode(),
+            ),
+        )
+        return RedirectResponse(
+            _authorization_return_url(),
+            status_code=303,
+            headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+        )
+    except (ValueError, OAuthError):
+        raise HTTPException(
+            status_code=400, detail="Provider authorization failed"
+        ) from None
+
+
+@router.patch("/{provider}/target")
+def update_target(
+    provider: Provider,
+    body: TargetSelection,
+    request: Request,
+    owner: str = Depends(identity),
+) -> dict[str, str]:
+    """Select a target for an existing owned connection."""
+    store = _store(request)
+    if store.get(owner, provider) is None:
+        raise HTTPException(status_code=404, detail="Connection unavailable")
+    store.change_target(owner, provider, body.target)
+    return {"status": "connected"}
+
+
+def _store(request: Request) -> ProviderConnectionStore:
+    store = getattr(request.app.state, "connection_store", None)
+    if not isinstance(store, ProviderConnectionStore):
+        raise HTTPException(status_code=503, detail="Connection store unavailable")
+    return store
+
+
+def _validate(provider: Provider, values: dict[str, str]) -> None:
+    if provider == "calendar":
+        required = {"refresh_token", "client_id", "client_secret"}
+        allowed = required | {"token", "token_uri"}
+        if (
+            values.get("token_uri", "https://oauth2.googleapis.com/token")
+            != "https://oauth2.googleapis.com/token"
+        ):
+            raise HTTPException(
+                status_code=422, detail="Invalid connection credentials"
+            )
+    elif provider == "storage":
+        required = {"refresh_token"}
+        allowed = required
+    elif values.get("mode") == "bearer":
+        required = {"mode", "access_token"}
+        allowed = required
+    elif values.get("mode") == "key_token":
+        required = {"mode", "api_key", "token"}
+        allowed = required
+    else:
+        raise HTTPException(status_code=422, detail="Invalid connection credentials")
+    if (
+        not required <= values.keys()
+        or not values.keys() <= allowed
+        or any(not value.strip() for value in values.values())
+    ):
+        raise HTTPException(status_code=422, detail="Invalid connection credentials")
+
+
+@router.put("/{provider}", status_code=status.HTTP_204_NO_CONTENT)
+def connect(
+    provider: Provider,
+    body: ConnectionRegistration,
+    request: Request,
+    owner: str = Depends(identity),
+) -> None:
+    """Register or replace one owner's encrypted connection; never return secrets."""
+    if not getattr(request.app.state, "allow_test_credential_registration", False):
+        raise HTTPException(
+            status_code=403, detail="Direct credential registration disabled"
+        )
+    if request.url.scheme != "https" and request.url.hostname not in {
+        "localhost",
+        "127.0.0.1",
+        "::1",
+    }:
+        raise HTTPException(status_code=400, detail="HTTPS required")
+    values = {
+        name: value.get_secret_value() for name, value in body.credentials.items()
+    }
+    _validate(provider, values)
+    if provider == "issue_tracker" and not re.fullmatch(
+        r"[A-Za-z0-9_-]{1,128}", body.account_id
+    ):
+        raise HTTPException(status_code=422, detail="Invalid connection target")
+    _store(request).connect(
+        owner,
+        provider,
+        ProviderConnection(
+            body.account_id,
+            body.scopes,
+            body.expires_at,
+            json.dumps(values, separators=(",", ":")).encode(),
+        ),
+    )
+
+
+@router.get("")
+def connection_status(
+    request: Request, owner: str = Depends(identity)
+) -> dict[str, object]:
+    """Return owner-scoped connection status without credential material."""
+    store = _store(request)
+    result: dict[str, object] = {}
+    for provider in ("calendar", "storage", "issue_tracker"):
+        connection = store.get(owner, provider)
+        result[provider] = (
+            None
+            if connection is None
+            else {
+                "account_id": connection.account_id,
+                "scopes": connection.scopes,
+                "expires_at": connection.expires_at,
+                "status": "needs_attention"
+                if connection_needs_attention(provider, connection)
+                else "connected",
+                "needs_reconnect": connection_needs_attention(provider, connection),
+            }
+        )
+    return {"connection_set_id": store.connection_set(owner), "providers": result}
+
+
+@router.delete("/{provider}")
+def disconnect(
+    provider: Provider, request: Request, owner: str = Depends(identity)
+) -> dict[str, str]:
+    """Revoke supported provider access and always remove the local credential."""
+    store = _store(request)
+    connection = store.get(owner, provider)
+    if connection is None:
+        raise HTTPException(status_code=404, detail="Connection unavailable")
+    remote_revocation = ProviderOAuth.revoke(provider, connection.credential)
+    store.disconnect(owner, provider)
+    return {"state": "disconnected", "remote_revocation": remote_revocation}
