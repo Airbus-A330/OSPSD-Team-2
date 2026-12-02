@@ -1,0 +1,119 @@
+"""Local verification only: real Google, actual app seams, controlled providers."""
+import os
+from contextlib import contextmanager, nullcontext
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import httpx
+import uvicorn
+from calendar_contract import Event
+from fastapi import FastAPI, Request
+from fastapi.testclient import TestClient
+
+import app
+app.__path__.append('/tmp/issue97-auth-seams')
+from app.identity import IdentityStore
+from app.identity_http import identity_from_store, router
+from app.provider_connections import ProviderConnection, ProviderConnectionStore
+from app.user_workflow import UserWorkflowResolver
+from app.approval_api import create_approval_app
+from app.approvals import ApprovalStore
+from app.kickoff_execution import KickoffActions
+from app.main import create_app
+from app.workflows import ProjectKickoffWorkflow
+from agent_service.approvals import HttpProposalRegistrar
+from agent_service.contracts import ModelDecision, ToolCall
+from agent_service.main import create_agent_app
+from agent_service.model import ScriptedModel
+from agent_service.service import AgentLimits, AgentService
+from agent_service.store import SQLiteRunStore
+from agent_service.tools import ToolRegistry
+from interface.agent_client import HTTPAgentClient
+from interface.web import GoogleBrowserSignIn, create_app as create_ui
+from tests.agent.conftest import ControlledApi
+
+CHANGES = {
+    'event': {'title': 'Controlled Kickoff', 'start': '2030-01-07T15:00:00Z', 'end': '2030-01-07T15:30:00Z'},
+    'document_path': '/controlled/kickoff.md', 'document_content': 'Synthetic agenda only.',
+    'issue_title': 'Controlled follow-up',
+}
+
+
+def controlled_workflow(connections):
+    assert all(connection.credential == b'local-controlled-fixture' for connection in connections.values())
+    calendar, storage, issues = Mock(), Mock(), Mock()
+    storage.create.side_effect = lambda path, content: SimpleNamespace(id='synthetic-document', path=path)
+    issues.create_issue.side_effect = lambda title: SimpleNamespace(id='synthetic-issue', title=title)
+    calendar.create.side_effect = lambda event: Event(id='synthetic-event', **event.model_dump())
+    return nullcontext(ProjectKickoffWorkflow(calendar, storage, issues))
+
+
+def relay(client, request):
+    response = client.request(request.method, request.url.path, headers=dict(request.headers), content=request.content)
+    return httpx.Response(response.status_code, content=response.content, headers=response.headers, request=request)
+
+
+def run(path, serve=None):
+    identities = IdentityStore(path / 'identity.sqlite3')
+    connections = ProviderConnectionStore(path / 'connections.sqlite3', os.urandom(32))
+    ledger = ApprovalStore(path / 'approvals.sqlite3')
+    resolver = UserWorkflowResolver(connections, controlled_workflow)
+
+    def identity(request):
+        return identity_from_store(request, identities)
+
+    def permission(owner, connection_set):
+        if not resolver.permission(owner, connection_set):
+            raise PermissionError('Synthetic connection set unavailable')
+
+    api_app = FastAPI()
+    api_app.state.identity_store = identities
+    api_app.include_router(router)
+    api_app.mount('/', create_app(create_approval_app(ledger, identity, KickoffActions(permission, resolver.workflow))))
+    with TestClient(api_app) as api:
+        @contextmanager
+        def service_for_request(request: Request, owner: str):
+            with httpx.Client(base_url='http://testserver/approved/', trust_env=False,
+                headers={'Authorization': request.headers['authorization']},
+                transport=httpx.MockTransport(lambda req: relay(api, req))) as http:
+                decision = ModelDecision(action='tool_call', message='Propose controlled kickoff', tool_call=ToolCall(
+                    call_id='controlled-proposal', name='propose_project_kickoff', arguments=CHANGES))
+                yield AgentService(model=ScriptedModel([decision]), tools=ToolRegistry(ControlledApi()),
+                    store=SQLiteRunStore(path / 'agent.sqlite3', owner=owner), limits=AgentLimits(),
+                    approvals=HttpProposalRegistrar(http, connections.connection_set(owner)))
+
+        with TestClient(create_agent_app(identity=identity, service_for_request=service_for_request)) as agent:
+            async def exchange(credential):
+                response = api.post('/auth/google', json={'credential': credential})
+                response.raise_for_status()
+                token = response.json()['access_token']
+                owner = identities.authenticate(token)
+                assert owner
+                for provider in ('calendar', 'storage', 'issue_tracker'):
+                    if connections.get(owner, provider) is None:
+                        connections.connect(owner, provider, ProviderConnection(
+                            'synthetic-' + provider, 'fixture', None, b'local-controlled-fixture'))
+                return token
+
+            async def revoke(token):
+                api.post('/auth/logout', headers={'Authorization': f'Bearer {token}'}).raise_for_status()
+
+            async def bridge(request):
+                return relay(agent if request.url.port == 18801 else api, request)
+
+            def session_agent(token):
+                return HTTPAgentClient('http://localhost:18801', token, approval_url='http://localhost:18800/approved',
+                                       transport=httpx.MockTransport(bridge))
+
+            ui = create_ui(google_sign_in=GoogleBrowserSignIn(os.environ['GOOGLE_SIGNIN_CLIENT_ID'], exchange, revoke, session_agent), demo=True)
+            if serve is None:
+                uvicorn.run(ui, host='127.0.0.1', port=18209, access_log=False)
+            else:
+                serve(ui)
+
+
+if __name__ == '__main__':
+    with TemporaryDirectory(prefix='issue97-signed-ui-') as directory:
+        run(Path(directory))

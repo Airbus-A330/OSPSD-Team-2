@@ -128,8 +128,12 @@ branch's current Git revision, not inferred from these local test counts.
 - [Real Google sign-in and logout](evidence/security/2026-12-02/google-signin.md):
   **PASS** in an isolated local Chrome probe using #109 identity routes. This
   did not exercise the stock UI or approve a write.
-- Production model adapter, integrated browser sign-in/approval, live provider
-  onboarding and deployment: **PENDING LIVE/EXTERNAL VERIFICATION**.
+- [Signed-in browser approval](evidence/security/2026-12-02/signed-ui-approval.md):
+  **PASS** in this integration candidate with real Google sign-in, actual UI,
+  scripted agent, and controlled providers. Confirmed exact approval, three
+  recorded references, read-only refresh, and session revocation.
+- Production integration and model adapter, live provider onboarding and
+  deployment: **PENDING LIVE/EXTERNAL VERIFICATION**.
 
 Default/hosted legacy writes now return 403 and the default agent's business
 routes require identity composition. This is an intentional security contract
