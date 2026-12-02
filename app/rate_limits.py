@@ -29,6 +29,12 @@ class RequestLimits(BaseHTTPMiddleware):
         path, method = request.url.path, request.method
         if path == "/auth/google" and method == "POST":
             category, limit = "login", 10
+        elif (
+            path.startswith("/connections/")
+            and path.endswith("/callback")
+            and method == "GET"
+        ):
+            category, limit = "oauth_callback", 30
         elif path == "/agent/requests" and method == "POST":
             category, limit = "agent", 30
         elif method in {"POST", "PUT", "PATCH", "DELETE"} and (

@@ -4,12 +4,68 @@ from contextlib import contextmanager
 import time
 from unittest.mock import Mock
 
+import pytest
 from calendar_contract import Event
 from fastapi.testclient import TestClient
 
 from app.identity import IdentityStore
 from app.main import create_app
+from app.oauth_state import OAuthStateStore
 from app.provider_connections import ProviderConnection, ProviderConnectionStore
+
+
+@pytest.mark.parametrize("operation", ["disconnect", "target", "authorize"])
+def test_connection_operations_cannot_select_another_owner(
+    tmp_path, monkeypatch, operation
+):
+    identities = IdentityStore(tmp_path / "identity.sqlite")
+    expiry = int(time.time()) + 60
+    token_a = identities.create_session("a", expires_at=expiry).token
+    token_b = identities.create_session("b", expires_at=expiry).token
+    owner_b = identities.authenticate(token_b)
+    assert owner_b
+    connections = ProviderConnectionStore(tmp_path / "connections.sqlite", b"k" * 32)
+    original = ProviderConnection("b-list", "", None, b"b-secret")
+    connections.connect(owner_b, "issue_tracker", original)
+    set_b = connections.connection_set(owner_b)
+    app = create_app(
+        connections=connections,
+        oauth_states=OAuthStateStore(tmp_path / "oauth.sqlite", b"k" * 32),
+    )
+    app.state.identity_store = identities
+
+    class OAuth:
+        def __init__(self, provider):
+            pass
+
+        def authorization_url(self, state, verifier):
+            return "https://example.test/authorize?state=" + state
+
+    monkeypatch.setattr("app.connection_http.ProviderOAuth", OAuth)
+    headers = {"Authorization": f"Bearer {token_a}"}
+    with TestClient(app) as client:
+        if operation == "disconnect":
+            response = client.delete(
+                "/connections/issue_tracker", headers=headers, params={"owner": owner_b}
+            )
+            assert response.status_code == 404
+        elif operation == "target":
+            response = client.patch(
+                "/connections/issue_tracker/target",
+                headers=headers,
+                json={"target": "stolen", "owner": owner_b},
+            )
+            assert response.status_code == 400
+        else:
+            response = client.post(
+                "/connections/issue_tracker/authorize",
+                headers=headers,
+                params={"owner": owner_b},
+            )
+            assert response.status_code == 200
+        assert "b-secret" not in response.text
+    assert connections.get(owner_b, "issue_tracker") == original
+    assert connections.connection_set(owner_b) == set_b
 
 
 def test_direct_api_rejects_cross_user_sets_and_fails_closed(tmp_path):

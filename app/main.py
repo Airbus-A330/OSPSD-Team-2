@@ -17,13 +17,14 @@ from app.connection_http import router as connection_router
 from app.identity import IdentityStore
 from app.identity_http import identity, identity_from_store, router as identity_router
 from app.approval_api import create_approval_app
-from app.approvals import ApprovalStore
+from app.approvals import ApprovalRejected, ApprovalStore
 from app.kickoff_execution import KickoffActions
 from app.provider_connections import (
     ProviderConnection,
     ProviderConnectionStore,
     connection_needs_attention,
 )
+from app.oauth_state import OAuthStateStore
 from app.workflow_composition import get_project_kickoff_workflow
 from app.user_workflow import UserWorkflowResolver, configured_resolver
 from app.user_providers import user_calendar_provider, user_trello_issue_creator
@@ -58,6 +59,7 @@ def create_app(
     approval_store: ApprovalStore | None = None,
     owns_run: Callable[[str, str], bool] | None = None,
     allow_test_credential_registration: bool = False,
+    oauth_states: OAuthStateStore | None = None,
 ) -> FastAPI:
     """Create the HTTP application and register routes and error handlers."""
     application = FastAPI(lifespan=telemetry_lifespan)
@@ -76,6 +78,12 @@ def create_app(
             raise ValueError("PROVIDER_ENCRYPTION_KEY must encode 32 bytes")
         connections = ProviderConnectionStore(Path(connection_database), key)
     application.state.connection_store = connections
+    if oauth_states is None and connection_database and encoded_key:
+        oauth_states = OAuthStateStore(
+            Path(connection_database),
+            base64.b64decode(encoded_key, altchars=b"-_", validate=True),
+        )
+    application.state.oauth_states = oauth_states
     dropbox_app_key = dropbox_app_key or os.getenv("DROPBOX_APP_KEY", "")
     dropbox_app_secret = dropbox_app_secret or os.getenv("DROPBOX_APP_SECRET", "")
     if connections is not None and dropbox_app_key and dropbox_app_secret:
@@ -98,6 +106,45 @@ def create_app(
             return run_store.owns_run(run_id, owner)
 
         owns_run = persisted_run_owner
+
+    @application.get("/runs/{run_id}/calendar")
+    def verify_run_calendar(
+        run_id: str, owner: str = Depends(identity)
+    ) -> dict[str, object]:
+        """Verify only a Calendar reference recorded by an owned kickoff."""
+        if approval_store is None or owns_run is None:
+            raise HTTPException(status_code=503, detail="Run verification unavailable")
+        if not owns_run(owner, run_id):
+            raise HTTPException(status_code=404, detail="Run unavailable")
+        try:
+            record = approval_store.latest_for_run(owner, run_id)
+        except ApprovalRejected:
+            raise HTTPException(status_code=404, detail="Run unavailable") from None
+        outcome = record.get("outcome")
+        calendar = outcome.get("calendar") if isinstance(outcome, dict) else None
+        event = calendar.get("event") if isinstance(calendar, dict) else None
+        event_id = event.get("id") if isinstance(event, dict) else None
+        if not isinstance(event_id, str) or not event_id:
+            raise HTTPException(
+                status_code=409, detail="No confirmed Calendar reference"
+            )
+        store = application.state.connection_store
+        connection = (
+            store.get(owner, "calendar")
+            if isinstance(store, ProviderConnectionStore)
+            else None
+        )
+        if connection is None or connection_needs_attention("calendar", connection):
+            raise HTTPException(
+                status_code=503, detail="Calendar connection unavailable; reconnect"
+            )
+        with user_calendar_provider(connection) as provider:
+            return {
+                "run_id": run_id,
+                "calendar": provider.get_event(event_id).model_dump(mode="json"),
+                "state": record["state"],
+            }
+
     resolver = getattr(application.state, "workflow_resolver", None)
     if (
         isinstance(resolver, UserWorkflowResolver)

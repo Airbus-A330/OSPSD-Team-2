@@ -2,12 +2,16 @@
 
 import json
 import re
+import time
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, StrictStr
 
 from app.identity_http import identity
+from app.oauth_state import OAuthStateStore
+from app.provider_oauth import OAuthError, ProviderOAuth
 from app.provider_connections import (
     ProviderConnection,
     ProviderConnectionStore,
@@ -26,6 +30,104 @@ class ConnectionRegistration(BaseModel):
     scopes: StrictStr = Field(default="", max_length=4096)
     expires_at: int | None = None
     credentials: dict[str, SecretStr]
+
+
+class TargetSelection(BaseModel):
+    """A non-secret provider execution target."""
+
+    model_config = ConfigDict(extra="forbid")
+    target: StrictStr = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+def _oauth_states(request: Request) -> OAuthStateStore:
+    store = getattr(request.app.state, "oauth_states", None)
+    if not isinstance(store, OAuthStateStore):
+        raise HTTPException(
+            status_code=503, detail="Provider authorization unavailable"
+        )
+    return store
+
+
+@router.post("/{provider}/authorize")
+@router.post("/{provider}/reconnect")
+def authorize(
+    provider: Provider, request: Request, owner: str = Depends(identity)
+) -> dict[str, str]:
+    """Start a provider authorization bound to the authenticated owner."""
+    try:
+        oauth = ProviderOAuth(provider)
+        state, verifier = _oauth_states(request).create(owner, provider)
+        return {"authorization_url": oauth.authorization_url(state, verifier)}
+    except OAuthError:
+        raise HTTPException(
+            status_code=503, detail="Provider authorization unavailable"
+        ) from None
+
+
+@router.get("/{provider}/callback")
+def callback(
+    provider: Provider,
+    request: Request,
+    state: str = "",
+    code: str = "",
+    error: str = "",
+) -> RedirectResponse:
+    """Consume provider state and persist credentials for its stored owner."""
+    try:
+        attempt = _oauth_states(request).consume(state, provider)
+        if error or not code or len(code) > 4096:
+            raise ValueError("Authorization denied")
+        oauth = ProviderOAuth(provider)
+        values = oauth.exchange(state, attempt.verifier, code)
+        expires_in = values.pop("_expires_in", None)
+        expires_at = int(time.time()) + int(expires_in) if expires_in else None
+        store = _store(request)
+        existing = store.get(attempt.owner, provider)
+        target = (
+            "primary"
+            if provider == "calendar"
+            else (
+                "dropbox"
+                if provider == "storage"
+                else existing.account_id
+                if existing is not None
+                else ""
+            )
+        )
+        store.connect(
+            attempt.owner,
+            provider,
+            ProviderConnection(
+                target,
+                oauth.scopes,
+                expires_at,
+                json.dumps(values, separators=(",", ":")).encode(),
+            ),
+        )
+        return RedirectResponse(
+            "/",
+            status_code=303,
+            headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+        )
+    except (ValueError, OAuthError):
+        raise HTTPException(
+            status_code=400, detail="Provider authorization failed"
+        ) from None
+
+
+@router.patch("/{provider}/target")
+def update_target(
+    provider: Provider,
+    body: TargetSelection,
+    request: Request,
+    owner: str = Depends(identity),
+) -> dict[str, str]:
+    """Select a target for an existing owned connection."""
+    store = _store(request)
+    if store.get(owner, provider) is None:
+        raise HTTPException(status_code=404, detail="Connection unavailable")
+    store.change_target(owner, provider, body.target)
+    return {"status": "connected"}
 
 
 def _store(request: Request) -> ProviderConnectionStore:

@@ -346,6 +346,17 @@ class ApprovalStore:
             if changed.rowcount != 1:
                 raise ApprovalRejected("Outcome unavailable or already recorded")
 
+    def latest_for_run(self, owner: str, run_id: str) -> dict[str, JsonValue]:
+        """Return the latest owned execution record for a known run."""
+        with self._transaction() as db:
+            row = db.execute(
+                "SELECT id FROM exact_approvals WHERE owner=? AND run_id=? ORDER BY rowid DESC LIMIT 1",
+                (owner, run_id),
+            ).fetchone()
+        if row is None:
+            raise ApprovalRejected("Run unavailable")
+        return self.inspect(owner, str(row[0]))
+
     def inspect(self, owner: str, proposal_id: str) -> dict[str, JsonValue]:
         """Return only the authenticated owner's stored proposal and result."""
         with self._transaction() as db:
