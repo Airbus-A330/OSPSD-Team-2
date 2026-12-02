@@ -48,6 +48,8 @@ class SQLiteRunStore:
     def __init__(self, database_path: Path) -> None:
         self._database_path = database_path
         database_path.parent.mkdir(parents=True, exist_ok=True)
+        database_path.touch(mode=0o600, exist_ok=True)
+        database_path.chmod(0o600)
         with self._connection() as connection:
             connection.execute(
                 """

@@ -1,10 +1,27 @@
 """SQLite run records survive construction of a new store instance."""
 
+import os
 from pathlib import Path
+import stat
+
+import pytest
+
+from app.approvals import ApprovalStore
 import sqlite3
 
 from agent_service.contracts import AgentRequest, AgentRunResult, ModelUsage, StoredRun
 from agent_service.store import SQLiteRunStore
+
+
+@pytest.mark.parametrize("store_type", [SQLiteRunStore, ApprovalStore])
+def test_authoritative_database_file_permissions(tmp_path, store_type):
+    path = tmp_path / "state.sqlite3"
+    store_type(path)
+    mode = stat.S_IMODE(path.stat().st_mode)
+    if os.name == "posix":
+        assert mode == 0o600
+    else:
+        assert path.is_file() and mode & stat.S_IWRITE
 
 
 def test_run_and_cancellation_survive_store_restart(tmp_path: Path) -> None:

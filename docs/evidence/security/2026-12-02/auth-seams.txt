@@ -1,0 +1,2 @@
+2026-12-02T15:43:18-05:00
+PASS: #109 real session and connection stores/resolver + #108 agent/API/workflow/HTTP UI adapter; synthetic Google verifier and providers; exact approval, cross-user rejection, no replay, connection rotation, logout revoked on both surfaces
