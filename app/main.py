@@ -22,11 +22,14 @@ from app.kickoff_execution import KickoffActions
 from app.provider_connections import (
     ProviderConnection,
     ProviderConnectionStore,
-    connection_needs_attention,
 )
 from app.oauth_state import OAuthStateStore
 from app.workflow_composition import get_project_kickoff_workflow
-from app.user_workflow import UserWorkflowResolver, configured_resolver
+from app.user_workflow import (
+    UserWorkflowResolver,
+    configured_resolver,
+    resolve_connection,
+)
 from app.user_providers import user_calendar_provider, user_trello_issue_creator
 from app.providers import EventProvider
 from app.rate_limits import install_limits
@@ -129,15 +132,14 @@ def create_app(
                 status_code=409, detail="No confirmed Calendar reference"
             )
         store = application.state.connection_store
-        connection = (
-            store.get(owner, "calendar")
-            if isinstance(store, ProviderConnectionStore)
-            else None
-        )
-        if connection is None or connection_needs_attention("calendar", connection):
+        try:
+            if not isinstance(store, ProviderConnectionStore):
+                raise LookupError("Connection store unavailable")
+            connection = resolve_connection(store, owner, "calendar")
+        except LookupError:
             raise HTTPException(
                 status_code=503, detail="Calendar connection unavailable; reconnect"
-            )
+            ) from None
         with user_calendar_provider(connection) as provider:
             return {
                 "run_id": run_id,
@@ -170,10 +172,6 @@ def create_app(
     def user_provider(
         request: Request, owner: str = Depends(identity)
     ) -> Iterator[EventProvider]:
-        if request.method != "GET":
-            raise HTTPException(
-                status_code=403, detail="Use approved execution for changes"
-            )
         store = getattr(request.app.state, "connection_store", None)
         if not isinstance(store, ProviderConnectionStore):
             raise HTTPException(
@@ -182,11 +180,12 @@ def create_app(
         selected_set = request.headers.get("X-Connection-Set")
         if selected_set is not None and not store.permission(owner, selected_set):
             raise HTTPException(status_code=404, detail="Connection unavailable")
-        connection = store.get(owner, "calendar")
-        if connection is None or connection_needs_attention("calendar", connection):
+        try:
+            connection = resolve_connection(store, owner, "calendar")
+        except LookupError:
             raise HTTPException(
                 status_code=503, detail="Calendar connection unavailable; reconnect"
-            )
+            ) from None
         try:
             with user_calendar_provider(connection) as provider:
                 yield provider

@@ -5,7 +5,7 @@ import time
 from unittest.mock import Mock
 
 import pytest
-from calendar_contract import Event
+from calendar_contract import CreateEvent, Event
 from fastapi.testclient import TestClient
 
 from app.identity import IdentityStore
@@ -282,3 +282,95 @@ def test_calendar_reads_use_only_the_authenticated_users_connection(
         identities.revoke(token_a)
         assert client.get("/events/event-1", headers=headers_a).status_code == 401
         assert calls == ["calendar-a"]
+
+
+def test_calendar_writes_use_only_the_authenticated_users_connection(
+    tmp_path, monkeypatch
+):
+    identities = IdentityStore(tmp_path / "identities.sqlite")
+    token = identities.create_session(
+        "subject-a", expires_at=int(time.time()) + 60
+    ).token
+    owner = identities.authenticate(token)
+    assert owner
+    connections = ProviderConnectionStore(tmp_path / "connections.sqlite", b"k" * 32)
+    connections.connect(
+        owner,
+        "calendar",
+        ProviderConnection("calendar-a", "", None, b"secret-a"),
+    )
+    calls = []
+
+    @contextmanager
+    def open_calendar(connection):
+        provider = Mock()
+        provider.create_event.return_value = Event(
+            id="created-1",
+            title="Kickoff",
+            start="2030-01-07T15:00:00Z",
+            end="2030-01-07T16:00:00Z",
+        )
+        calls.append((connection.account_id, provider))
+        yield provider
+
+    monkeypatch.setattr("app.main.user_calendar_provider", open_calendar)
+    app = create_app(connections=connections)
+    app.state.identity_store = identities
+    with TestClient(app) as client:
+        response = client.post(
+            "/events",
+            headers={"Authorization": f"Bearer {token}"},
+            json={
+                "title": "Kickoff",
+                "start": "2030-01-07T15:00:00Z",
+                "end": "2030-01-07T16:00:00Z",
+            },
+        )
+    assert response.status_code == 201
+    assert response.json()["id"] == "created-1"
+    assert calls[0][0] == "calendar-a"
+    calls[0][1].create_event.assert_called_once_with(
+        CreateEvent(
+            title="Kickoff",
+            start="2030-01-07T15:00:00Z",
+            end="2030-01-07T16:00:00Z",
+        )
+    )
+
+
+def test_calendar_read_refresh_failure_persists_reconnect_state(tmp_path, monkeypatch):
+    from app.provider_oauth import OAuthError
+
+    identities = IdentityStore(tmp_path / "identity.sqlite")
+    token = identities.create_session("owner", expires_at=int(time.time()) + 600).token
+    owner = identities.authenticate(token)
+    assert owner
+    database = tmp_path / "connections.sqlite"
+    connections = ProviderConnectionStore(database, b"k" * 32)
+    connections.connect(
+        owner,
+        "calendar",
+        ProviderConnection("primary", "scope", 1, b'{"refresh_token":"expired"}'),
+    )
+
+    class OAuth:
+        def __init__(self, provider):
+            assert provider == "calendar"
+
+        def refresh(self, refresh_token):
+            raise OAuthError("sensitive provider detail")
+
+    monkeypatch.setattr("app.user_workflow.ProviderOAuth", OAuth)
+    app = create_app(connections=connections)
+    app.state.identity_store = identities
+    headers = {"Authorization": f"Bearer {token}"}
+    with TestClient(app) as client:
+        response = client.get("/events/event-1", headers=headers)
+        assert response.status_code == 503
+        assert "sensitive provider detail" not in response.text
+        status = client.get("/connections", headers=headers).json()
+        assert status["providers"]["calendar"]["needs_reconnect"] is True
+    reopened = ProviderConnectionStore(database, b"k" * 32)
+    connection = reopened.get(owner, "calendar")
+    assert connection is not None
+    assert connection.status == "needs_attention"

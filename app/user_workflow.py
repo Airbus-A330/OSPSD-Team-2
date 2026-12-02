@@ -16,6 +16,43 @@ from app.user_providers import user_trello_issue_creator, user_workflow_builder
 from app.workflows import IssueCreator, ProjectKickoffWorkflow
 
 
+def resolve_connection(
+    store: ProviderConnectionStore, owner: str, provider: str
+) -> ProviderConnection:
+    """Resolve and refresh one owned connection before provider construction."""
+    connection = store.get(owner, provider)
+    if (
+        connection is not None
+        and connection.status == "connected"
+        and connection.account_id.strip()
+        and connection.expires_at is not None
+        and connection.expires_at <= int(time.time())
+    ):
+        expired_connection = connection
+        try:
+            values = json.loads(connection.credential)
+            if not isinstance(values, dict):
+                raise ValueError("Invalid provider credential")
+            refresh_token = values.get("refresh_token")
+            if not isinstance(refresh_token, str) or not refresh_token:
+                raise OAuthError("Refresh unavailable")
+            refreshed, duration = ProviderOAuth(provider).refresh(refresh_token)
+            store.refresh_credentials(
+                owner,
+                provider,
+                credential=json.dumps(refreshed, separators=(",", ":")).encode(),
+                expires_at=int(time.time()) + duration,
+                expected=connection,
+            )
+            connection = store.get(owner, provider)
+        except (OAuthError, ValueError, AttributeError):
+            store.mark_attention(owner, provider, expected=expired_connection)
+            raise LookupError("Provider connection requires reconnect") from None
+    if connection is None or connection_needs_attention(provider, connection):
+        raise LookupError("Provider connection unavailable")
+    return connection
+
+
 class UserWorkflowResolver:
     """Authorize connection sets and delegate per-user provider construction."""
 
@@ -41,46 +78,10 @@ class UserWorkflowResolver:
         """Resolve all three connections before creating any provider client."""
         if not self.permission(owner, connection_set_id):
             raise PermissionError("Connection set unavailable")
-        connections = {}
-        for provider in ("calendar", "storage", "issue_tracker"):
-            connection = self._store.get(owner, provider)
-            if (
-                connection is not None
-                and connection.status == "connected"
-                and connection.account_id.strip()
-                and connection.expires_at is not None
-                and connection.expires_at <= int(time.time())
-            ):
-                expired_connection = connection
-                try:
-                    values = json.loads(connection.credential)
-                    if provider != "issue_tracker" and not isinstance(values, dict):
-                        connections[provider] = connection
-                        continue
-                    refresh_token = values.get("refresh_token")
-                    if not isinstance(refresh_token, str) or not refresh_token:
-                        raise OAuthError("Refresh unavailable")
-                    refreshed, duration = ProviderOAuth(provider).refresh(refresh_token)
-                    self._store.refresh_credentials(
-                        owner,
-                        provider,
-                        credential=json.dumps(
-                            refreshed, separators=(",", ":")
-                        ).encode(),
-                        expires_at=int(time.time()) + duration,
-                        expected=connection,
-                    )
-                    connection = self._store.get(owner, provider)
-                except (OAuthError, ValueError, AttributeError):
-                    self._store.mark_attention(
-                        owner, provider, expected=expired_connection
-                    )
-                    raise LookupError(
-                        "Provider connection requires reconnect"
-                    ) from None
-            if connection is None or connection_needs_attention(provider, connection):
-                raise LookupError("Provider connection unavailable")
-            connections[provider] = connection
+        connections = {
+            provider: resolve_connection(self._store, owner, provider)
+            for provider in ("calendar", "storage", "issue_tracker")
+        }
         with self._build(connections) as workflow:
             yield workflow
 
