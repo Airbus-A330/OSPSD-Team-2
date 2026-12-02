@@ -526,6 +526,15 @@ verification was completed on 2026-10-20 and is recorded in `PROVIDER.md`.
 
 ## Project Kickoff Workflow Coverage
 
+Milestone 2 identity coverage includes the direct two-user connection and
+approved-execution tests in `tests/integration/test_user_api.py` and
+`tests/integration/test_owned_approval_flow.py`; the latter verifies ownership,
+connection-set substitution, missing approval, execution and replay with
+controlled providers. `tests/test_user_providers.py` tests Team 4 v1.2.0
+per-instance bearer construction and controlled Trello requests. Session,
+encrypted connection, resolver, and agent tests are credential-free. These
+tests do not establish live OAuth onboarding or remote provider revocation.
+
 The Team 4 package integration, controlled Trello HTTP cases, and opt-in direct
 Trello verification procedure are documented in [ISSUE_TRACKER_HANDOFF.md](ISSUE_TRACKER_HANDOFF.md).
 

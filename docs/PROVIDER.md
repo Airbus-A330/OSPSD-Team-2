@@ -1,5 +1,59 @@
 # Provider Integration
 
+## Milestone 2 connection registration
+
+The raw-credential `PUT /connections/{provider}` is disabled in the normal
+application. Controlled tests may explicitly enable it when constructing the
+application; it is not an end-user onboarding route. The request has
+`account_id`, `scopes`, optional `expires_at`, and a `credentials` object.
+`GET /connections` returns the
+authenticated owner's connection-set ID and non-secret status.
+`DELETE /connections/{provider}` removes the
+local credential and reports `remote_revocation: not_attempted`; revoke the
+grant at the provider separately. Browser OAuth acquisition and live provider
+onboarding are not implemented or verified.
+
+Status reports `needs_attention` and `needs_reconnect` for a missing target or
+an expired Issue Tracker credential. Calendar and Dropbox access-token expiry
+alone does not indicate failure because those SDKs can refresh. Detecting and
+persisting attention after a rejected provider refresh remains unimplemented.
+
+For manual remote revocation, open the Google Account security page and remove
+this application under third-party connections; in Dropbox settings, remove it
+under connected apps; in Trello account settings, revoke the application's
+authorization under applications. Confirm the grant is absent in the provider
+account after disconnecting locally. Provider interfaces and the scope of a
+revocation can change; this procedure remains **PENDING LIVE/EXTERNAL
+VERIFICATION**.
+
+Each connect, reconnect, or disconnect rotates the owner's connection-set ID.
+An approval bound to the previous ID cannot execute after that change; fetch
+the current ID and obtain a new approval for the revised provider targets.
+
+The Calendar credential object requires `refresh_token`, `client_id`, and
+`client_secret`; optional `token_uri` must be Google's HTTPS token endpoint.
+Storage requires a Dropbox `refresh_token`. Issue Tracker uses either
+`mode=bearer` with `access_token`, or `mode=key_token` with `api_key` and
+`token`; its `account_id` is the selected Trello list ID. Do not mix modes.
+Inputs are stored encrypted but are not checked against the provider during
+registration. The application operator supplies `PROVIDER_CONNECTION_DATABASE`
+and `PROVIDER_ENCRYPTION_KEY` (base64-encoded 32 random bytes), keeping the key
+separate from the database and backups. `IDENTITY_DATABASE`,
+`GOOGLE_SIGNIN_CLIENT_ID`, `APPROVAL_DATABASE`, `AGENT_STATE_DATABASE`,
+`DROPBOX_APP_KEY`, and `DROPBOX_APP_SECRET` are also required for the configured
+approved workflow. Never commit these values or user credentials.
+
+Live verification remains pending: with two disposable users, independently
+authorize Calendar, Dropbox, and Trello, register each connection, execute an
+approved disposable kickoff, and confirm each provider shows only the intended
+user's changes. Restart the services and repeat an authorized read or workflow.
+Disconnect locally, confirm a new workflow cannot construct that connection,
+then revoke the provider grant in the provider's account settings and confirm
+that the old grant no longer works. Clean up disposable records. An external
+user must separately complete the documented onboarding without coaching;
+browser OAuth onboarding is not yet available, so that walkthrough cannot yet
+pass.
+
 This document records facts and assumptions about the selected external provider.
 
 Do not copy provider-specific behavior into `CONTRACT.md` unless it becomes part of our own public contract.

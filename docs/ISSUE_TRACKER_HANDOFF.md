@@ -1,5 +1,15 @@
 # Team 4 Issue Tracker integration handoff
 
+## Milestone 2 per-user construction
+
+Team 2 now pins `team-4-issue-tracker-trello-v1.2.0`. Its provider accepts
+explicit per-instance bearer or key/token credentials and a list ID. The
+protected per-user builder supplies all required fields from the owner's
+encrypted connection and never falls back to Trello environment variables.
+Credential registration does not itself perform browser OAuth or verify a live
+provider account. Live onboarding and remote revocation remain unverified.
+The environment configuration described below is historical Milestone 1 setup.
+
 The supplied `OSPSD-Team-4-main` archive identifies the shared dependency as
 `issue-tracker-contract==1.1.0`, from the `contract` subdirectory of
 `https://github.com/Tyler-Arciniaga/OSPSD-Team-4.git` at tag
@@ -28,8 +38,8 @@ packaging boundary mismatch, not evidence of an incompatibility in the shared
 
 The original archive needed a versioned, installable implementation with a distinct
 top-level Python package and its internal imports updated accordingly. Team 4 published
-`team-4-issue-tracker-trello-v1.0.0`, which provides the distinct import
-`team_4_issue_tracker_trello` and resolves the collision. Team 2 pins that tag
+`team-4-issue-tracker-trello-v1.0.0`, which provided the distinct import
+`team_4_issue_tracker_trello` and resolved the collision. Team 2 now pins v1.2.0
 and the contract tag in `pyproject.toml` and `uv.lock`.
 
 ## Configuration and behavior
@@ -42,8 +52,9 @@ access-denied, and unconfigured errors to corresponding Team 2 errors; other
 shared failures become provider errors. Provider details are not returned to
 the caller. Workflow writes are never automatically retried; provider failures
 are conservatively reported as uncertain even when Team 4 can prove rejection.
-The package reads its environment on each provider call; keep credentials in
-external secret configuration, never in the repository.
+This legacy construction reads its environment on each provider call. The
+Milestone 2 builder instead passes explicit per-user credentials. Keep all
+credentials outside the repository.
 
 ## Verification status
 
