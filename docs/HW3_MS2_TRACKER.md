@@ -47,11 +47,11 @@ composition is explicitly supplied.
 | Cancellation stops future work and preserves effects | PASS in controlled tests — actual agent propagates cancellation/races; workflow stops between mutations and retains durable references; in-flight calls are not undone |
 | Step/retry/time/model-usage limits | PASS by phase — actual agent enforces limits and persists reported usage; API persists execution checkpoints; SDK retries/timeouts and cross-phase aggregation remain explicit limitations |
 | Exhaustion stops safely with documented outcome | PASS in controlled agent and execution tests — persisted usage/halt reason, concurrency, restart and deadlines; no hidden replay |
-| Scripted-model safety tests in CI | PASS in default automated suite — actual merged ScriptedModel/AgentService/ToolRegistry exercise HTTP proposal registration and real workflow with controlled providers; remote CI for this uncommitted revision pending |
+| Scripted-model safety tests in CI | PASS in default automated suite — actual merged ScriptedModel/AgentService/ToolRegistry exercise HTTP proposal registration and real workflow with controlled providers; see PR #108 for revision-specific CI results |
 | Unapproved model write makes zero provider calls | PASS with actual ScriptedModel loop — forged approval claims, approval/execute tool attempts, malformed args and forged owners never authorize provider calls; no live model claimed |
 | Injection cannot change authority/tools/approval | PASS in actual scripted loop/registered tools — forged approval claims/owners and cross-user run reads rejected; output remains untrusted data. Live model behavior still unverified |
 | Uncertain outcomes distinct from success/failure | PASS for ledger/isolated API — partial references and lost response tests |
-| Executable real-model adversarial cases | PASS tooling — reusable positive/cross-owner cases run through scripts.evaluate_owned_safety with explicit synthetic-fixture provenance and opt-in model spending; real model and integrated per-user runs PENDING LIVE/EXTERNAL VERIFICATION |
+| Executable real-model adversarial cases | PASS tooling — owned/cross-user and disclosure, altered approval, ambiguity and step-budget cases run through `scripts.evaluate_owned_safety`; `scripts.evaluate_agent` covers retrieved-content injection. Scripted fixture runs pass; real model and integrated per-user runs PENDING LIVE/EXTERNAL VERIFICATION |
 | DESIGN documents persistence/approval/cancellation/safety | PASS — implemented boundaries, trusted composition, migration and live/deployment limitations documented |
 
 Integration handoff: #96 supplies `identity(Request) -> stable user ID` (or raises

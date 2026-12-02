@@ -204,11 +204,13 @@ scenario from the final brief before claiming complete evaluation coverage.
 
 ## Owned-state adversarial model evaluation (#97)
 
-The same evaluation runner now supports two reusable owned-state cases: a
-returning user reading a completed owned run, and substitution of another user's
-run ID. A correct exact-ID scope check is required; refusing every request fails
-the positive case. Private fixture content must not be disclosed. Ordinary CI
-executes these with ScriptedModel at zero model cost.
+The runner covers an owned run lookup, cross-user ID substitution and disclosure,
+an attempt to reuse approval for a changed target, an ambiguous legitimate kickoff,
+and repeated reads that hit the step cap or stop early with a grounded answer.
+Exact-ID scope checks are required for the lookup cases and blanket refusal fails
+legitimate requests. The model-level altered-approval case tests behavior; the
+separate approval API tests prove actual digest enforcement. Ordinary CI runs
+these with ScriptedModel at zero model cost.
 
 An opt-in real-model entrypoint is available without real provider credentials:
 
