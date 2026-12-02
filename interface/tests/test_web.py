@@ -199,6 +199,23 @@ def test_environment_composition_connects_agent_without_exposing_token(
     assert "Secure" in response.headers["set-cookie"]
 
 
+def test_environment_accepts_only_configured_public_interface_hosts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("INTERFACE_ALLOWED_HOSTS", "ui.example.test")
+    client = TestClient(create_environment_app(), base_url="https://ui.example.test")
+    assert client.get("/").status_code == 200
+    assert client.get("/", headers={"Host": "other.example.test"}).status_code == 400
+
+
+def test_environment_rejects_invalid_interface_host_configuration(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("INTERFACE_ALLOWED_HOSTS", "https://ui.example.test")
+    with pytest.raises(ValueError, match="hostnames only"):
+        create_environment_app()
+
+
 def test_real_agent_adapter_displays_exact_proposal_and_rejects_via_cancel() -> None:
     calls: list[tuple[str, str]] = []
 

@@ -1,6 +1,7 @@
 """Python-rendered web client. Sessions hold disposable presentation state only."""
 
 import os
+import re
 import secrets
 import time
 from collections.abc import Callable
@@ -76,6 +77,7 @@ def create_app(
     | None = None,
     secure_cookie: bool = False,
     demo: bool = False,
+    allowed_hosts: list[str] | None = None,
 ) -> FastAPI:
     """Build an independent UI, with optional per-session agent/account adapters.
 
@@ -91,7 +93,8 @@ def create_app(
     )
     application = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     application.add_middleware(
-        TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"]
+        TrustedHostMiddleware,
+        allowed_hosts=allowed_hosts or ["localhost", "127.0.0.1", "testserver"],
     )
     application.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
     templates = Environment(
@@ -445,6 +448,16 @@ def create_environment_app() -> FastAPI:
     """Compose the UI from environment settings without inventing service APIs."""
     api_url = os.getenv("INTERFACE_API_URL", "http://127.0.0.1:8000")
     agent_url = os.getenv("INTERFACE_AGENT_URL", "").strip()
+    configured_hosts = os.getenv("INTERFACE_ALLOWED_HOSTS", "").strip()
+    allowed_hosts = (
+        [host.strip() for host in configured_hosts.split(",") if host.strip()]
+        if configured_hosts
+        else None
+    )
+    if allowed_hosts and any(
+        not re.fullmatch(r"[A-Za-z0-9.-]+", host) for host in allowed_hosts
+    ):
+        raise ValueError("INTERFACE_ALLOWED_HOSTS must contain hostnames only")
 
     def configured_session(
         token: str,
@@ -457,6 +470,7 @@ def create_environment_app() -> FastAPI:
     return create_app(
         session_factory=configured_session,
         secure_cookie=os.getenv("INTERFACE_SECURE_COOKIE") == "1",
+        allowed_hosts=allowed_hosts,
     )
 
 
