@@ -6,6 +6,36 @@ import pytest
 from cryptography.exceptions import InvalidTag
 
 from app.provider_connections import ProviderConnection, ProviderConnectionStore
+from app.provider_connections import connection_needs_attention
+
+
+def test_expired_trello_access_token_with_refresh_is_not_a_reconnect_failure():
+    refreshable = ProviderConnection("list", "scope", 1, b'{"refresh_token":"private"}')
+    assert not connection_needs_attention("issue_tracker", refreshable)
+
+
+def test_refresh_preserves_set_and_reconnect_invalidates_it(tmp_path):
+    path = tmp_path / "connections.db"
+    store = ProviderConnectionStore(path, b"k" * 32)
+    original = ProviderConnection("target", "scope", 1, b"old-secret")
+    store.connect("a", "calendar", original)
+    set_id = store.connection_set("a")
+    store.refresh_credentials(
+        "a", "calendar", credential=b"new-secret", expires_at=10, expected=original
+    )
+    assert store.connection_set("a") == set_id
+    refreshed = store.get("a", "calendar")
+    assert refreshed == ProviderConnection("target", "scope", 10, b"new-secret")
+    assert b"new-secret" not in path.read_bytes()
+    assert refreshed is not None
+    store.mark_attention("a", "calendar", expected=refreshed)
+    assert (
+        ProviderConnectionStore(path, b"k" * 32).get("a", "calendar").status
+        == "needs_attention"
+    )
+    store.connect("a", "calendar", original)
+    assert store.connection_set("a") != set_id
+    assert store.get("a", "calendar").status == "connected"
 
 
 def test_connections_are_isolated_persisted_and_reconnectable(tmp_path):

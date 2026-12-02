@@ -1,6 +1,8 @@
 """Construct Calendar and Dropbox clients from one user's connections."""
 
 import json
+import os
+from datetime import datetime, timezone
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import AbstractContextManager, ExitStack, contextmanager
 from dataclasses import dataclass
@@ -45,7 +47,15 @@ class _StorageCreator:
 def user_calendar_provider(connection: ProviderConnection) -> Iterator[EventProvider]:
     """Open the selected user's Calendar client without any shared credential path."""
     info = _credentials(connection)
+    if "client_id" not in info:
+        info["client_id"] = os.getenv("GOOGLE_CALENDAR_CLIENT_ID", "")
+        info["client_secret"] = os.getenv("GOOGLE_CALENDAR_CLIENT_SECRET", "")
+        info["token_uri"] = "https://oauth2.googleapis.com/token"
     credentials = Credentials.from_authorized_user_info(info, GOOGLE_CALENDAR_SCOPES)
+    if connection.expires_at is not None:
+        credentials.expiry = datetime.fromtimestamp(
+            connection.expires_at, timezone.utc
+        ).replace(tzinfo=None)
     if not credentials.refresh_token or not connection.account_id.strip():
         raise ValueError("Calendar connection is incomplete")
     client = build("calendar", "v3", credentials=credentials)
@@ -113,7 +123,17 @@ def user_workflow_builder(
         calendar = CalendarServiceAdapter(
             stack.enter_context(user_calendar_provider(connections["calendar"]))
         )
+        access_token = dropbox_info.get("access_token")
+        expiration = (
+            datetime.fromtimestamp(
+                connections["storage"].expires_at, timezone.utc
+            ).replace(tzinfo=None)
+            if connections["storage"].expires_at is not None
+            else None
+        )
         sdk = dropbox.Dropbox(
+            oauth2_access_token=access_token,
+            oauth2_access_token_expiration=expiration,
             oauth2_refresh_token=refresh_token,
             app_key=dropbox_app_key,
             app_secret=dropbox_app_secret,

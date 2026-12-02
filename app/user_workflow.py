@@ -3,6 +3,10 @@
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import AbstractContextManager, contextmanager
 from functools import partial
+import json
+import time
+
+from app.provider_oauth import OAuthError, ProviderOAuth
 from app.provider_connections import (
     ProviderConnection,
     ProviderConnectionStore,
@@ -40,6 +44,40 @@ class UserWorkflowResolver:
         connections = {}
         for provider in ("calendar", "storage", "issue_tracker"):
             connection = self._store.get(owner, provider)
+            if (
+                connection is not None
+                and connection.status == "connected"
+                and connection.account_id.strip()
+                and connection.expires_at is not None
+                and connection.expires_at <= int(time.time())
+            ):
+                expired_connection = connection
+                try:
+                    values = json.loads(connection.credential)
+                    if provider != "issue_tracker" and not isinstance(values, dict):
+                        connections[provider] = connection
+                        continue
+                    refresh_token = values.get("refresh_token")
+                    if not isinstance(refresh_token, str) or not refresh_token:
+                        raise OAuthError("Refresh unavailable")
+                    refreshed, duration = ProviderOAuth(provider).refresh(refresh_token)
+                    self._store.refresh_credentials(
+                        owner,
+                        provider,
+                        credential=json.dumps(
+                            refreshed, separators=(",", ":")
+                        ).encode(),
+                        expires_at=int(time.time()) + duration,
+                        expected=connection,
+                    )
+                    connection = self._store.get(owner, provider)
+                except (OAuthError, ValueError, AttributeError):
+                    self._store.mark_attention(
+                        owner, provider, expected=expired_connection
+                    )
+                    raise LookupError(
+                        "Provider connection requires reconnect"
+                    ) from None
             if connection is None or connection_needs_attention(provider, connection):
                 raise LookupError("Provider connection unavailable")
             connections[provider] = connection

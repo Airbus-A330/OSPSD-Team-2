@@ -8,6 +8,79 @@ from app.provider_connections import ProviderConnection, ProviderConnectionStore
 from app.user_workflow import UserWorkflowResolver, configured_resolver
 
 
+@pytest.mark.parametrize("provider", ["calendar", "storage"])
+@pytest.mark.parametrize("failure", [False, True])
+def test_refresh_persists_or_marks_attention_without_rotating_set(
+    tmp_path, monkeypatch, provider, failure
+):
+    from app.provider_oauth import OAuthError
+
+    path = tmp_path / "connections.sqlite"
+    store = ProviderConnectionStore(path, b"k" * 32)
+    for name in ("calendar", "storage", "issue_tracker"):
+        store.connect(
+            "owner",
+            name,
+            ProviderConnection(
+                "target",
+                "scope",
+                1 if name == provider else None,
+                b'{"refresh_token":"old"}',
+            ),
+        )
+    set_id = store.connection_set("owner")
+    calls = []
+
+    class OAuth:
+        def __init__(self, selected):
+            assert selected == provider
+
+        def refresh(self, token):
+            assert token == "old"
+            if failure:
+                raise OAuthError("private")
+            return {"refresh_token": "old", "access_token": "new"}, 3600
+
+    @contextmanager
+    def build(connections):
+        calls.append(connections)
+        yield "workflow"
+
+    monkeypatch.setattr("app.user_workflow.ProviderOAuth", OAuth)
+    resolver = UserWorkflowResolver(store, build)
+    if failure:
+        with pytest.raises(LookupError), resolver.workflow("owner", set_id):
+            pass
+    else:
+        with resolver.workflow("owner", set_id):
+            pass
+    assert len(calls) == (0 if failure else 1)
+    restarted = ProviderConnectionStore(path, b"k" * 32)
+    connection = restarted.get("owner", provider)
+    assert connection is not None
+    assert connection.status == ("needs_attention" if failure else "connected")
+    assert restarted.connection_set("owner") == set_id
+    if failure:
+        from fastapi.testclient import TestClient
+        from app.identity_http import identity
+        from app.main import create_app
+
+        app = create_app(connections=restarted)
+        app.dependency_overrides[identity] = lambda: "owner"
+        with TestClient(app) as client:
+            status = client.get("/connections").json()["providers"][provider]
+            assert status["status"] == "needs_attention"
+            assert status["needs_reconnect"] is True
+        restarted.connect(
+            "owner",
+            provider,
+            ProviderConnection("target", "scope", None, b"reconnected"),
+        )
+        assert restarted.get("owner", provider).status == "connected"
+    else:
+        assert b"new" in connection.credential
+
+
 def test_workflow_resolves_only_the_owners_connections_and_fails_closed(tmp_path):
     store = ProviderConnectionStore(tmp_path / "connections.sqlite", b"k" * 32)
     seen = []
@@ -57,7 +130,9 @@ def test_workflow_resolves_only_the_owners_connections_and_fails_closed(tmp_path
     ).permission("owner-a", set_a)
 
 
-def test_expired_refreshable_connections_are_left_to_the_builder(tmp_path):
+def test_expired_refreshable_connections_are_refreshed_before_build(
+    tmp_path, monkeypatch
+):
     store = ProviderConnectionStore(tmp_path / "connections.sqlite", b"k" * 32)
     for provider in ("calendar", "storage", "issue_tracker"):
         store.connect(
@@ -67,11 +142,21 @@ def test_expired_refreshable_connections_are_left_to_the_builder(tmp_path):
                 "account",
                 "",
                 1 if provider != "issue_tracker" else None,
-                b"refreshable",
+                b'{"refresh_token":"refreshable"}',
             ),
         )
     connection_set = store.connection_set("owner")
     calls = []
+
+    class OAuth:
+        def __init__(self, provider):
+            self.provider = provider
+
+        def refresh(self, refresh_token):
+            assert refresh_token == "refreshable"
+            return {"refresh_token": refresh_token, "access_token": self.provider}, 3600
+
+    monkeypatch.setattr("app.user_workflow.ProviderOAuth", OAuth)
 
     @contextmanager
     def build(connections):
@@ -120,6 +205,96 @@ def test_missing_target_fails_before_provider_construction(tmp_path):
     ):
         pass
     assert called == []
+
+
+def test_trello_refresh_rotates_tokens_without_rotating_connection_set(
+    tmp_path, monkeypatch
+):
+    store = ProviderConnectionStore(tmp_path / "connections.sqlite", b"k" * 32)
+    for provider in ("calendar", "storage", "issue_tracker"):
+        credential = (
+            b'{"mode":"bearer","access_token":"old","refresh_token":"old-refresh"}'
+            if provider == "issue_tracker"
+            else b"credential"
+        )
+        store.connect(
+            "owner",
+            provider,
+            ProviderConnection(
+                "target", "", 1 if provider == "issue_tracker" else None, credential
+            ),
+        )
+    set_id = store.connection_set("owner")
+
+    class OAuth:
+        def __init__(self, provider):
+            assert provider == "issue_tracker"
+
+        def refresh(self, refresh_token):
+            assert refresh_token == "old-refresh"
+            return {
+                "mode": "bearer",
+                "access_token": "new",
+                "refresh_token": "new-refresh",
+            }, 3600
+
+    @contextmanager
+    def build(connections):
+        assert b"new-refresh" in connections["issue_tracker"].credential
+        yield "workflow"
+
+    monkeypatch.setattr("app.user_workflow.ProviderOAuth", OAuth)
+    with UserWorkflowResolver(store, build).workflow("owner", set_id) as result:
+        assert result == "workflow"
+    assert store.connection_set("owner") == set_id
+    assert b"new-refresh" not in (tmp_path / "connections.sqlite").read_bytes()
+
+
+def test_failed_refresh_persists_attention_and_never_constructs_provider(
+    tmp_path, monkeypatch
+):
+    from app.provider_oauth import OAuthError
+
+    database = tmp_path / "connections.sqlite"
+    store = ProviderConnectionStore(database, b"k" * 32)
+    for provider in ("calendar", "storage", "issue_tracker"):
+        credential = (
+            b'{"refresh_token":"refresh-secret"}'
+            if provider == "issue_tracker"
+            else b"credential"
+        )
+        store.connect(
+            "owner",
+            provider,
+            ProviderConnection(
+                "target", "", 1 if provider == "issue_tracker" else None, credential
+            ),
+        )
+    set_id = store.connection_set("owner")
+    called = []
+
+    class OAuth:
+        def __init__(self, provider):
+            pass
+
+        def refresh(self, refresh_token):
+            raise OAuthError("failed")
+
+    @contextmanager
+    def build(connections):
+        called.append(connections)
+        yield "workflow"
+
+    monkeypatch.setattr("app.user_workflow.ProviderOAuth", OAuth)
+    with (
+        pytest.raises(LookupError),
+        UserWorkflowResolver(store, build).workflow("owner", set_id),
+    ):
+        pass
+    assert called == []
+    restarted = ProviderConnectionStore(database, b"k" * 32)
+    assert restarted.get("owner", "issue_tracker").status == "needs_attention"
+    assert restarted.connection_set("owner") == set_id
 
 
 def test_configured_resolver_passes_owned_connections_to_provider_builder(
