@@ -3,7 +3,7 @@
 import os
 import secrets
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
@@ -44,6 +44,16 @@ FIELDS = (
 )
 
 
+@dataclass(frozen=True)
+class GoogleBrowserSignIn:
+    """Trusted server-side adapters for a deliberately enabled sign-in flow."""
+
+    client_id: str
+    exchange: Callable[[str], Awaitable[str]]
+    revoke: Callable[[str], Awaitable[None]]
+    agent_for_session: Callable[[str], AgentClient]
+
+
 @dataclass
 class BrowserSession:
     """Short-lived UI draft/results, never authoritative approval or identity."""
@@ -62,6 +72,7 @@ class BrowserSession:
     agent_pending: bool = False
     account: AccountClient | None = None
     account_view: AccountView | None = None
+    application_token: str = field(default="", repr=False)
 
 
 def create_app(
@@ -71,12 +82,17 @@ def create_app(
     account_factory: Callable[[], AccountClient] | None = None,
     secure_cookie: bool = False,
     demo: bool = False,
+    google_sign_in: GoogleBrowserSignIn | None = None,
 ) -> FastAPI:
     """Build an independent UI, with optional per-session agent/account adapters.
 
     Default mode is a loopback-only, single-test-account manual client. The
     hosting owner must integrate verified per-user adapters before public use.
     """
+    if google_sign_in is not None and (
+        agent_factory is not None or account_factory is not None
+    ):
+        raise ValueError("Google sign-in must supply the only session adapters")
     api = (
         workflow
         if workflow is not None
@@ -135,6 +151,16 @@ def create_app(
         )
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
+        if google_sign_in is not None:
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; "
+                "style-src 'self' https://accounts.google.com/gsi/style; "
+                "frame-src https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; "
+                "frame-ancestors 'none'; form-action 'self'; base-uri 'none'"
+            )
+            response.headers["Cross-Origin-Opener-Policy"] = "same-origin-allow-popups"
+            if not secure_cookie:
+                response.headers["Referrer-Policy"] = "no-referrer-when-downgrade"
         return response
 
     @application.exception_handler(HTTPException)
@@ -153,8 +179,13 @@ def create_app(
                 fields=FIELDS,
                 step_labels=STEP_LABELS,
                 demo=demo,
+                google_client_id=google_sign_in.client_id if google_sign_in else None,
             )
         )
+        set_session_cookie(response, key)
+        return response
+
+    def set_session_cookie(response: Response, key: str) -> None:
         response.set_cookie(
             "interface_session",
             key,
@@ -163,11 +194,45 @@ def create_app(
             secure=secure_cookie,
             max_age=1800,
         )
+
+    async def sign_in_action(
+        key: str, session: BrowserSession, kind: str, credential: str
+    ) -> RedirectResponse:
+        assert google_sign_in is not None
+        if kind == "google_login" and (
+            session.application_token or not 0 < len(credential) <= 16384
+        ):
+            raise HTTPException(409, "Sign-in is not available for this session.")
+        if kind == "google_logout" and not session.application_token:
+            raise HTTPException(409, "This session is not signed in.")
+        fresh = BrowserSession()
+        session.agent_pending = True
+        try:
+            if kind == "google_login":
+                token = await google_sign_in.exchange(credential)
+                if not token:
+                    raise ValueError("No application session returned")
+                fresh.agent = google_sign_in.agent_for_session(token)
+                fresh.application_token = token
+                fresh.notice = "Signed in. Requests use your own application session."
+            else:
+                await google_sign_in.revoke(session.application_token)
+                fresh.notice = "Signed out. Your application session was revoked."
+        except (httpx.HTTPError, ValueError):
+            session.notice = "Could not confirm sign-in or logout. Please try again."
+            return RedirectResponse("/#account", status_code=303)
+        finally:
+            session.agent_pending = False
+        del sessions[key]
+        new_key = secrets.token_urlsafe(32)
+        sessions[new_key] = fresh
+        response = RedirectResponse("/#account", status_code=303)
+        set_session_cookie(response, new_key)
         return response
 
     @application.post("/action")
     async def action(request: Request) -> RedirectResponse:
-        _, session = session_for(request)
+        key, session = session_for(request)
         if (
             request.headers.get("content-type", "").split(";")[0]
             != "application/x-www-form-urlencoded"
@@ -206,6 +271,13 @@ def create_app(
                 "A request is already in progress. Wait for its result; do not resend it.",
             )
         session.notice = ""
+        if google_sign_in is not None:
+            if kind in {"google_login", "google_logout"}:
+                return await sign_in_action(
+                    key, session, kind, form.get("credential", "")
+                )
+            if kind in {"review", "execute", "reject", "new"}:
+                raise HTTPException(403, "Use the agent's exact approval flow.")
 
         if kind == "review":
             if session.result is not None:
@@ -277,6 +349,8 @@ def create_app(
             "change",
         }:
             if session.agent is None:
+                if google_sign_in is not None:
+                    raise HTTPException(401, "Sign in before using the assistant.")
                 raise HTTPException(
                     503,
                     "The agent service is not connected yet. Use the manual scenario.",

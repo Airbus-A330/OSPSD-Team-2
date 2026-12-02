@@ -1,11 +1,12 @@
 """FastAPI boundary and environment composition for the separate agent service."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, nullcontext
 from functools import lru_cache
 import os
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request, status
+from fastapi import Depends, FastAPI, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict
 
 from agent_service.approvals import ApprovalApiError
@@ -94,11 +95,17 @@ def create_agent_app(
     *,
     identity: Callable[[Request], str] | None = None,
     service_for_owner: Callable[[str], AgentService] | None = None,
+    service_for_request: Callable[[Request, str], AbstractContextManager[AgentService]]
+    | None = None,
 ) -> FastAPI:
     """Create the standalone agent HTTP service with injectable controlled behavior."""
+    if service_for_request is not None and (
+        service_for_owner is not None or service is not None
+    ):
+        raise ValueError("Choose exactly one request service composition")
     application = FastAPI(title="Team 2 Agent Service")
 
-    def configured_service(request: Request) -> AgentService:
+    def configured_service(request: Request) -> Iterator[AgentService]:
         if identity is None:
             raise HTTPException(401, "Authentication required")
         try:
@@ -108,12 +115,19 @@ def create_agent_app(
         if not isinstance(owner, str) or not owner.strip():
             raise HTTPException(401, "Authentication required")
         try:
-            resolved = (
-                service_for_owner(owner) if service_for_owner is not None else service
+            context = (
+                service_for_request(request, owner)
+                if service_for_request is not None
+                else nullcontext(
+                    service_for_owner(owner)
+                    if service_for_owner is not None
+                    else service
+                )
             )
-            if resolved is None or resolved.owner != owner:
-                raise AgentConfigurationError("Owner-bound service required")
-            return resolved
+            with context as resolved:
+                if resolved is None or resolved.owner != owner:
+                    raise AgentConfigurationError("Owner-bound service required")
+                yield resolved
         except AgentConfigurationError:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -130,10 +144,12 @@ def create_agent_app(
         return {"status": "ok"}
 
     @application.post("/agent/requests", response_model=AgentRunResult)
-    def submit(body: AgentRequest, request: Request) -> AgentRunResult:
+    def submit(
+        body: AgentRequest, bound: AgentService = Depends(configured_service)
+    ) -> AgentRunResult:
         """Accept a goal only through verified identity and an owner-bound store."""
         try:
-            return configured_service(request).run(body)
+            return bound.run(body)
         except RunOwnershipError:
             raise HTTPException(404, "Conversation unavailable") from None
         except ApprovalApiError:
@@ -142,10 +158,12 @@ def create_agent_app(
             ) from None
 
     @application.get("/agent/runs/{run_id}", response_model=StoredRun)
-    def get_run(run_id: str, request: Request) -> StoredRun:
+    def get_run(
+        run_id: str, bound: AgentService = Depends(configured_service)
+    ) -> StoredRun:
         """Return persisted status without rerunning model or tools."""
         try:
-            run = configured_service(request).get_run(run_id)
+            run = bound.get_run(run_id)
         except ApprovalApiError:
             raise HTTPException(503, "Execution status unavailable") from None
         if run is None:
@@ -153,10 +171,12 @@ def create_agent_app(
         return run
 
     @application.post("/agent/runs/{run_id}/cancel", response_model=CancellationResult)
-    def cancel(run_id: str, request: Request) -> CancellationResult:
+    def cancel(
+        run_id: str, bound: AgentService = Depends(configured_service)
+    ) -> CancellationResult:
         """Persist cancellation so the loop stops at its next boundary."""
         try:
-            cancelled = configured_service(request).cancel(run_id)
+            cancelled = bound.cancel(run_id)
         except ApprovalApiError:
             raise HTTPException(
                 503, "Approval cancellation could not be confirmed"

@@ -1,5 +1,7 @@
 """Exercise native browser forms through UI -> HTTP client -> actual Team 2 API."""
 
+from unittest.mock import AsyncMock, Mock
+
 import httpx
 import pytest
 from fastapi.testclient import TestClient
@@ -8,7 +10,7 @@ from interface.agent_client import HTTPAgentClient
 from interface.clients import AgentView, Decision, HTTPWorkflowClient
 from interface.tests.support import FORM, FakeAccount, FakeAgent, Inputs, controlled_api
 from interface.tests.test_clients import agent_run_payload
-from interface.web import create_app, create_environment_app
+from interface.web import GoogleBrowserSignIn, create_app, create_environment_app
 
 
 def client_for(
@@ -32,6 +34,51 @@ def review(client: TestClient) -> str:
     response = post(client, "review", **FORM)
     assert response.status_code == 200
     return Inputs(response.text).values["review_id"]
+
+
+def test_google_session_rotates_and_keeps_bearer_on_server() -> None:
+    exchange = AsyncMock(return_value="synthetic-backend-bearer")
+    revoke = AsyncMock()
+    agent_for_session = Mock(return_value=FakeAgent())
+    sign_in = GoogleBrowserSignIn(
+        "synthetic.apps.googleusercontent.com", exchange, revoke, agent_for_session
+    )
+    ui = create_app(google_sign_in=sign_in, demo=True)
+    with TestClient(ui) as client, TestClient(ui) as other:
+        initial = client.get("/")
+        old_cookie = client.cookies.get("interface_session")
+        csrf = Inputs(initial.text).values["csrf"]
+        assert "google-sign-in.js" in initial.text
+        assert post(client, "review", **FORM).status_code == 403
+        assert (
+            client.post(
+                "/action",
+                data={
+                    "action": "google_login",
+                    "credential": "id-token",
+                    "csrf": "wrong",
+                },
+            ).status_code
+            == 403
+        )
+        exchange.assert_not_awaited()
+        response = post(client, "google_login", credential="id-token")
+        exchange.assert_awaited_once_with("id-token")
+        agent_for_session.assert_called_once_with("synthetic-backend-bearer")
+        assert "Signed in with Google" in response.text
+        assert "synthetic-backend-bearer" not in response.text
+        assert client.cookies.get("interface_session") != old_cookie
+        assert (
+            client.post(
+                "/action", data={"action": "google_logout", "csrf": csrf}
+            ).status_code
+            == 403
+        )
+        assert "Signed in with Google" not in other.get("/").text
+        assert post(other, "agent_submit", message="Untrusted").status_code == 401
+        assert "Signed out" in post(client, "google_logout").text
+        revoke.assert_awaited_once_with("synthetic-backend-bearer")
+        assert "Signed in with Google" not in client.get("/").text
 
 
 def test_manual_scenario_requires_review_then_returns_all_results() -> None:

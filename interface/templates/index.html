@@ -5,14 +5,18 @@
   <title>Team 2 · Workspace</title>
   <link rel="stylesheet" href="/static/style.css">
   <script defer src="/static/progress.js"></script>
+  {% if google_client_id and not session.application_token %}
+    <script defer src="https://accounts.google.com/gsi/client"></script>
+    <script defer src="/static/google-sign-in.js"></script>
+  {% endif %}
 </head>
 <body>
-<header><a href="/" class="brand">TEAM 2 <span>WORKSPACE</span></a><nav aria-label="Main navigation"><a href="#manual">Manual scenario</a><a href="#assistant">Assistant</a><a href="#account">Account</a></nav></header>
+<header><a href="/" class="brand">TEAM 2 <span>WORKSPACE</span></a><nav aria-label="Main navigation">{% if not google_client_id %}<a href="#manual">Manual scenario</a>{% endif %}<a href="#assistant">Assistant</a><a href="#account">Account</a></nav></header>
 <main>
   <div class="intro"><p class="eyebrow">PLAN IT. REVIEW IT. MAKE IT HAPPEN.</p><h1>Bring your next kickoff together.</h1><p>Create a document, a follow-up issue, and a calendar event in one reviewed request.</p><p class="muted">Preview · Temporary kickoff scenario while the product brief is finalized.</p></div>
-  <aside class="notice">{% if demo %}Controlled demo: all records, agent responses, and account states are synthetic. Nothing reaches real providers.{% else %}Single test-account preview. Sign-in is not integrated in the default client. Use only your team's designated test data.{% endif %}</aside>
+  <aside class="notice">{% if demo and google_client_id %}Controlled approval verification: Google sign-in is real, but all agent responses and provider effects are simulated.{% elif google_client_id %}Sign in to use your own application session and review exact proposals.{% elif demo %}Controlled demo: all records, agent responses, and account states are synthetic. Nothing reaches real providers.{% else %}Single test-account preview. Sign-in is not integrated in the default client. Use only your team's designated test data.{% endif %}</aside>
   {% if session.notice %}<p role="status" class="notice">{{ session.notice }}</p>{% endif %}
-  <section id="manual" class="card">
+  {% if not google_client_id %}<section id="manual" class="card">
     <p class="eyebrow">MANUAL SCENARIO</p><h2>Project kickoff</h2>
     {% if session.result %}
       {% set result = session.result %}{% include 'result.html' %}
@@ -47,17 +51,17 @@
       </form>
     {% endif %}
     <div id="waiting" role="status" aria-live="polite" hidden><h3>Executing</h3><p id="waiting-message"></p><ul>{% for label in step_labels.values() %}<li>{{ label }} — awaiting backend confirmation</li>{% endfor %}</ul><p>Do not refresh or submit again. A slow response does not mean the operation failed.</p></div>
-  </section>
+  </section>{% endif %}
   <section id="assistant" class="card">
     <p class="eyebrow">ASSISTANT</p><h2>Describe what you need</h2>
-    {% if not session.agent %}<p>Natural-language help is not connected yet. You can use the manual scenario above.</p><button disabled>Agent service pending</button>
+    {% if not session.agent %}{% if google_client_id %}<p><a href="#account">Sign in with Google</a> to use the assistant.</p>{% else %}<p>Natural-language help is not connected yet. You can use the manual scenario above.</p><button disabled>Agent service pending</button>{% endif %}
     {% else %}
       <form method="post" action="/action" data-progress="Retrieving context from the agent service."><input type="hidden" name="csrf" value="{{ session.csrf }}"><label for="message">Your request<textarea id="message" name="message" required rows="3"></textarea></label><button name="action" value="agent_submit">Send request</button></form>
       {% if session.agent_view %}{% set view = session.agent_view %}
         <h3 role="status">{{ view.state|capitalize }}</h3><p>{{ view.message }}</p>
         {% if view.result %}{% set result = view.result %}{% include 'result.html' %}{% endif %}
         {% if view.proposal and view.state == 'awaiting approval' %}
-          <h3>Review exact proposed changes</h3><p>Proposal digest: <code>{{ view.proposal.digest }}</code></p><p>API action: <code>{{ view.proposal.method }} {{ view.proposal.target }}</code></p>
+          <h3>Review exact proposed changes</h3><p>Proposal ID: <code>{{ view.proposal.proposal_id }}</code></p><p>Proposal digest: <code>{{ view.proposal.digest }}</code></p><p>API action: <code>{{ view.proposal.method }} {{ view.proposal.target }}</code></p>
           {% for change in view.proposal.changes %}<article class="proposal"><h4>{{ change.operation|capitalize }} · {{ change.provider }}</h4><p>Target: {{ change.target }}</p><div class="fields"><div><h5>Before</h5>{% for key, value in change.before.items() %}<p><strong>{{ key }}</strong></p><pre>{{ value }}</pre>{% else %}<p>No existing value.</p>{% endfor %}</div><div><h5>After</h5>{% for key, value in change.after.items() %}<p><strong>{{ key }}</strong></p><pre>{{ value }}</pre>{% else %}<p>No resulting value.</p>{% endfor %}</div></div></article>{% endfor %}
           <p>Expected effects:</p><ul>{% for effect in view.proposal.effects %}<li>{{ effect }}</li>{% endfor %}</ul>
           {% if view.available_decisions %}<form method="post" action="/action" data-progress="Sending your decision; waiting for backend confirmation."><input type="hidden" name="csrf" value="{{ session.csrf }}"><input type="hidden" name="proposal_id" value="{{ view.proposal.proposal_id }}"><input type="hidden" name="digest" value="{{ view.proposal.digest }}"><div class="buttons">{% if 'approve' in view.available_decisions %}<button name="action" value="approve">Approve this exact version</button>{% endif %}{% if 'reject' in view.available_decisions %}<button class="secondary" name="action" value="reject_proposal">Reject proposal</button>{% endif %}</div>{% if 'change' in view.available_decisions %}<label for="clarification">What should change?<textarea id="clarification" name="clarification" rows="2"></textarea></label><button class="secondary" name="action" value="change">Request a change</button>{% endif %}</form>{% else %}<p class="notice">Approval execution is not connected yet. You can review this exact proposal, but no write can be approved from this interface.</p>{% endif %}
@@ -68,7 +72,17 @@
   </section>
   <section id="account" class="card">
     <p class="eyebrow">ACCOUNT & CONNECTIONS</p><h2>Your connected services</h2>
-    {% if not session.account %}<p>Sign-in and connection management are not integrated yet. Connection status is unknown; a successful page load does not confirm provider access.</p><button disabled>Sign-in pending</button><ul><li>Calendar — status unavailable</li><li>Cloud Storage — status unavailable</li><li>Issue Tracker — status unavailable</li></ul>
+    {% if google_client_id %}
+      {% if session.application_token %}
+        <p>Signed in with Google. The application session stays on the server.</p>
+        <form method="post" action="/action"><input type="hidden" name="csrf" value="{{ session.csrf }}"><button name="action" value="google_logout">Sign out</button></form>
+      {% else %}
+        <p>Sign in with your Google account.</p>
+        <div id="google-sign-in" data-client-id="{{ google_client_id }}"></div>
+        <p id="google-sign-in-status" role="status"></p>
+        <form id="google-credential-form" method="post" action="/action" hidden><input name="csrf" value="{{ session.csrf }}"><input name="action" value="google_login"><input name="credential"></form>
+      {% endif %}
+    {% elif not session.account %}<p>Sign-in and connection management are not integrated yet. Connection status is unknown; a successful page load does not confirm provider access.</p><button disabled>Sign-in pending</button><ul><li>Calendar — status unavailable</li><li>Cloud Storage — status unavailable</li><li>Issue Tracker — status unavailable</li></ul>
     {% else %}
       {% if session.account_view %}<p>{{ session.account_view.label }} · {{ 'Signed in' if session.account_view.signed_in else 'Signed out' }}</p>{% else %}<p>Refresh account status to check your sign-in and connections.</p>{% endif %}
       <form method="post" action="/action"><input type="hidden" name="csrf" value="{{ session.csrf }}"><button name="action" value="account_status">Refresh account status</button>{% if not session.account_view or not session.account_view.signed_in %}<button class="secondary" name="action" value="sign_in">Sign in</button>{% endif %}</form>

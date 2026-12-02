@@ -1,13 +1,17 @@
 """The standalone agent HTTP boundary accepts interface requests and exposes status."""
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
+from fastapi import Request
 from fastapi.testclient import TestClient
 import pytest
 
 from agent_service.contracts import AgentRequest, ModelDecision
 from agent_service.main import build_agent_service, create_agent_app
 from agent_service.model import ScriptedModel
+from agent_service.service import AgentService
 from tests.agent.conftest import ControlledApi, build_service
 
 
@@ -58,6 +62,47 @@ def test_verified_identity_cannot_use_a_differently_scoped_service(
         )
         assert client.get("/agent/runs/any").status_code == 503
     assert model.contexts == []
+
+
+def test_agent_owns_request_service_lifetime_and_uses_current_session(
+    tmp_path: Path,
+) -> None:
+    service = build_service(
+        tmp_path,
+        ScriptedModel([ModelDecision(action="complete", message="Done")]),
+        ControlledApi(),
+        owner="alice",
+    )
+    opened: list[tuple[str, str]] = []
+    closed: list[str] = []
+
+    @contextmanager
+    def bound(request: Request, owner: str) -> Iterator[AgentService]:
+        session = request.headers["authorization"]
+        opened.append((owner, session))
+        try:
+            yield service
+        finally:
+            closed.append(session)
+
+    with TestClient(
+        create_agent_app(identity=lambda request: "alice", service_for_request=bound)
+    ) as client:
+        result = client.post(
+            "/agent/requests",
+            json={"goal": "Plan"},
+            headers={"Authorization": "Bearer first"},
+        )
+        assert result.status_code == 200
+        assert closed == ["Bearer first"]
+        assert (
+            client.get(
+                "/agent/runs/missing", headers={"Authorization": "Bearer second"}
+            ).status_code
+            == 404
+        )
+    assert opened == [("alice", "Bearer first"), ("alice", "Bearer second")]
+    assert closed == ["Bearer first", "Bearer second"]
 
 
 def test_health_does_not_require_model_credentials() -> None:
