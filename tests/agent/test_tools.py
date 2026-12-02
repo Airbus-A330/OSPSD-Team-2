@@ -5,7 +5,12 @@ import pytest
 from pydantic import JsonValue
 
 from agent_service.contracts import ToolCall
-from agent_service.tools import ToolRegistry, ToolRejectedError
+from agent_service.tools import (
+    ApiToolError,
+    HttpApiServiceClient,
+    ToolRegistry,
+    ToolRejectedError,
+)
 from tests.agent.conftest import ControlledApi
 
 KICKOFF_ARGUMENTS: dict[str, JsonValue] = {
@@ -114,3 +119,36 @@ def test_registry_documents_preconditions_effects_and_failures() -> None:
         assert definition.preconditions
         assert definition.effects
         assert definition.failure_behavior
+
+
+def test_http_client_forwards_session_only_in_authorization_header(monkeypatch) -> None:
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return None
+
+        def read(self, size):
+            return b'{"id":"event-1","title":"Meeting","start":"2030-01-07T15:00:00Z","end":"2030-01-07T15:30:00Z"}'
+
+    requests = []
+
+    class Opener:
+        def open(self, request, timeout):
+            requests.append(request)
+            return Response()
+
+    monkeypatch.setattr("agent_service.tools.build_opener", lambda handler: Opener())
+    api = HttpApiServiceClient("https://api.example.test", timeout_seconds=5)
+    with pytest.raises(ApiToolError):
+        api.get_event("event-1")
+    assert api.get_event("event-1", session_token="user-session").id == "event-1"
+    assert requests[0].get_header("Authorization") == "Bearer user-session"
+    assert "user-session" not in requests[0].full_url
+    assert requests[0].get_header("X-service-key") is None
+
+
+def test_remote_api_requires_tls() -> None:
+    with pytest.raises(ValueError, match="HTTPS"):
+        HttpApiServiceClient("http://api.example.test", timeout_seconds=5)

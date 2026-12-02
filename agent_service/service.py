@@ -4,6 +4,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 import hashlib
 import json
+import logging
 import time
 from uuid import uuid4
 
@@ -26,6 +27,9 @@ from agent_service.contracts import (
 from agent_service.model import ModelClient, ModelClientError, PROMPT_VERSION
 from agent_service.store import RunStore
 from agent_service.tools import ToolRegistry, ToolRejectedError
+from agent_service.approvals import ApprovalApiError, ProposalRegistrar
+
+logger = logging.getLogger(__name__)
 
 
 class AgentLimits(BaseModel):
@@ -64,12 +68,28 @@ class AgentService:
         self._limits = limits
         self._monotonic = monotonic
 
-    def run(self, request: AgentRequest) -> AgentRunResult:
+    def run(
+        self,
+        request: AgentRequest,
+        *,
+        owner: str | None = None,
+        session_token: str | None = None,
+        registrar: ProposalRegistrar | None = None,
+    ) -> AgentRunResult:
         """Run until completion, clarification, approval, policy, or a limit stops it."""
         run_id = f"run-{uuid4().hex}"
         conversation_id = request.conversation_id or f"conversation-{uuid4().hex}"
         state = _RunState(trace=[], observations=[], usage=ModelUsage())
-        self._store.save(run_id, StoredRun(request=request))
+        if owner is None:
+            self._store.save(run_id, StoredRun(request=request))
+        elif not self._store.save_owned(
+            run_id,
+            StoredRun(request=request),
+            owner,
+            conversation_id,
+            existing=request.conversation_id is not None,
+        ):
+            raise PermissionError("Conversation unavailable")
         started = self._monotonic()
 
         for _ in range(self._limits.max_steps):
@@ -171,7 +191,9 @@ class AgentService:
                 return self._time_limit_stop(run_id, conversation_id, request, state)
             tool_started = self._monotonic()
             try:
-                execution = self._tools.execute(call, timeout_seconds=remaining)
+                execution = self._tools.execute(
+                    call, timeout_seconds=remaining, session_token=session_token
+                )
             except ToolRejectedError as error:
                 observation = ToolObservation(
                     call_id=call.call_id,
@@ -213,6 +235,42 @@ class AgentService:
             if boundary_stop is not None:
                 return boundary_stop
             if execution.proposal is not None:
+                proposal = execution.proposal
+                if owner is not None:
+                    if registrar is None:
+                        return self._stop(
+                            run_id,
+                            conversation_id,
+                            request,
+                            state,
+                            status="failed",
+                            message="A connection set and approval service are required before proposing changes.",
+                        )
+                    try:
+                        proposal = registrar.register(
+                            run_id,
+                            proposal,
+                            timeout_seconds=self._remaining_seconds(started),
+                            owner=owner,
+                        )
+                    except ApprovalApiError:
+                        return self._stop(
+                            run_id,
+                            conversation_id,
+                            request,
+                            state,
+                            status="failed",
+                            message="The approval service is unavailable; no changes were authorized.",
+                        )
+                    boundary_stop = self._pre_step_stop(
+                        run_id, conversation_id, request, state, started
+                    )
+                    if boundary_stop is not None:
+                        try:
+                            registrar.cancel(run_id, owner=owner)
+                        except ApprovalApiError:
+                            logger.error("Approval cancellation could not be confirmed")
+                        return boundary_stop
                 self._append_trace(
                     state,
                     category="policy",
@@ -220,8 +278,8 @@ class AgentService:
                     outcome="approval_required",
                     duration_ms=0,
                     details={
-                        "proposal_id": execution.proposal.proposal_id,
-                        "proposal_digest": execution.proposal.digest,
+                        "proposal_id": proposal.proposal_id,
+                        "proposal_digest": proposal.digest,
                     },
                 )
                 return self._stop(
@@ -231,7 +289,7 @@ class AgentService:
                     state,
                     status="approval_required",
                     message="Review and approve the exact proposed changes before execution.",
-                    proposal=execution.proposal,
+                    proposal=proposal,
                 )
 
         return self._stop(
@@ -243,12 +301,16 @@ class AgentService:
             message="The agent stopped after reaching its step limit.",
         )
 
-    def cancel(self, run_id: str) -> bool:
+    def cancel(self, run_id: str, *, owner: str | None = None) -> bool:
         """Prevent further model/tool steps for a known run."""
-        return self._store.cancel(run_id)
+        return (
+            owner is None or self._store.owns_run(run_id, owner)
+        ) and self._store.cancel(run_id)
 
-    def get_run(self, run_id: str) -> StoredRun | None:
+    def get_run(self, run_id: str, *, owner: str | None = None) -> StoredRun | None:
         """Return durable state for interface status reporting."""
+        if owner is not None and not self._store.owns_run(run_id, owner):
+            return None
         return self._store.load(run_id)
 
     def tool_definitions(self) -> list[ToolDefinition]:
