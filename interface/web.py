@@ -87,7 +87,6 @@ def create_app(
         if workflow is not None
         else HTTPWorkflowClient(
             os.getenv("INTERFACE_API_URL", "http://127.0.0.1:8000"),
-            os.getenv("INTERFACE_API_TOKEN", ""),
         )
     )
     application = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)

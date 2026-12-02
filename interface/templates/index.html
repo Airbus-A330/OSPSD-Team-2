@@ -31,7 +31,7 @@
         <li><h4>Create follow-up issue · Issue Tracker</h4><p>{{ session.draft.issue_title }}</p></li>
         <li><h4>Schedule event · Calendar</h4><dl><dt>Title</dt><dd>{{ session.draft.event.title }}</dd><dt>Start</dt><dd>{{ session.draft.event.start }}</dd><dt>End</dt><dd>{{ session.draft.event.end }}</dd></dl></li>
       </ol>
-      <p class="muted">Targets are the test account's server-configured document storage, issue list, and calendar. The current API does not report destination names.</p>
+      <p class="muted">Targets are your connected document storage, issue list, and calendar. The current API does not report destination names.</p>
       <p>This is a manual confirmation, not the future backend-enforced proposal approval system.</p>
       <form method="post" action="/action" data-progress="Executing — waiting for the service to confirm all step outcomes.">
         <input type="hidden" name="csrf" value="{{ session.csrf }}"><input type="hidden" name="review_id" value="{{ session.review_id }}">
