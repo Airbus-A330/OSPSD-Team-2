@@ -130,6 +130,16 @@ class HTTPAccountClient:
         await self._request("DELETE", f"/connections/{quote(provider, safe='')}")
         return await self.status()
 
+    async def update_target(self, provider: str, target: str) -> AccountView:
+        """Select a non-secret destination for an owned provider connection."""
+        self._require_provider(provider)
+        await self._request(
+            "PATCH",
+            f"/connections/{quote(provider, safe='')}/target",
+            json={"target": target},
+        )
+        return await self.status()
+
     async def logout(self) -> AccountView:
         """Revoke the application session and discard its bearer locally."""
         if self._token:

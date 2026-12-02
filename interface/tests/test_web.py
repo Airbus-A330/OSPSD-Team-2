@@ -305,9 +305,13 @@ def test_account_controls_use_adapter_reported_status() -> None:
     assert "attention" in client.get("/").text
     assert post(client, "disconnect", provider="Unknown").status_code == 409
     assert "disconnected" in post(client, "disconnect", provider="Calendar").text
+    assert (
+        "connected" in post(client, "target", provider="Calendar", target="list-a").text
+    )
     assert account.actions == [
         ("sign_in", "google-id-token"),
         ("disconnect", "Calendar"),
+        ("target", "Calendar:list-a"),
     ]
 
 

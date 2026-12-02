@@ -166,6 +166,10 @@ class FakeAccount:
         self.actions.append(("disconnect", provider))
         return self._connected("disconnected")
 
+    async def update_target(self, provider: str, target: str) -> AccountView:
+        self.actions.append(("target", f"{provider}:{target}"))
+        return self._connected("connected")
+
     async def logout(self) -> AccountView:
         self.actions.append(("logout", ""))
         self.token = ""

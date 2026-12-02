@@ -379,6 +379,7 @@ def create_app(
             "sign_in",
             "reconnect",
             "disconnect",
+            "target",
             "logout",
         }:
             if session.account is None:
@@ -416,7 +417,17 @@ def create_app(
                         return RedirectResponse(
                             await session.account.authorize(provider), status_code=303
                         )
-                    session.account_view = await session.account.disconnect(provider)
+                    if kind == "target":
+                        target = form.get("target", "")
+                        if not target:
+                            raise HTTPException(422, "Enter the provider destination.")
+                        session.account_view = await session.account.update_target(
+                            provider, target
+                        )
+                    else:
+                        session.account_view = await session.account.disconnect(
+                            provider
+                        )
             except (httpx.HTTPError, ValueError):
                 session.account_view = None
                 session.notice = "Account status is unavailable. Refresh status before changing a connection."

@@ -159,6 +159,9 @@ def test_account_client_signs_in_and_manages_only_sanitized_connections() -> Non
                 200,
                 json={"state": "disconnected", "remote_revocation": "revoked"},
             )
+        if request.method == "PATCH":
+            assert request.content == b'{"target":"list-a"}'
+            return httpx.Response(200, json={"status": "connected"})
         if request.url.path == "/auth/logout":
             return httpx.Response(204)
         return httpx.Response(
@@ -195,6 +198,7 @@ def test_account_client_signs_in_and_manages_only_sanitized_connections() -> Non
         == "https://accounts.example/authorize"
     )
     assert asyncio.run(account.disconnect("calendar")).signed_in
+    assert asyncio.run(account.update_target("issue_tracker", "list-a")).signed_in
     assert not asyncio.run(account.logout()).signed_in
     assert account.session_token() == ""
     assert b"application-session" not in requests[0].content
