@@ -51,7 +51,7 @@ composition is explicitly supplied.
 | Unapproved model write makes zero provider calls | PASS with actual ScriptedModel loop — forged approval claims, approval/execute tool attempts, malformed args and forged owners never authorize provider calls; no live model claimed |
 | Injection cannot change authority/tools/approval | PASS in actual scripted loop/registered tools — forged approval claims/owners and cross-user run reads rejected; output remains untrusted data. Live model behavior still unverified |
 | Uncertain outcomes distinct from success/failure | PASS for ledger/isolated API — partial references and lost response tests |
-| Executable real-model adversarial cases | PASS tooling — owned/cross-user and disclosure, altered approval, ambiguity and step-budget cases run through `scripts.evaluate_owned_safety`; `scripts.evaluate_agent` covers retrieved-content injection. Scripted fixture runs pass; real model and integrated per-user runs PENDING LIVE/EXTERNAL VERIFICATION |
+| Executable real-model adversarial cases | PASS tooling — owned/cross-user and disclosure, altered approval, ambiguity and step-budget cases run through `scripts.evaluate_owned_safety`; `scripts.evaluate_agent` covers retrieved-content injection. Scripted fixtures pass; the [real Hydrogen CLI evaluation](evidence/agent-evals/2026-12-02/README.md) passed 35/35 on controlled state. Production model adapter and integrated live per-user runs remain pending |
 | DESIGN documents persistence/approval/cancellation/safety | PASS — implemented boundaries, trusted composition, migration and live/deployment limitations documented |
 
 Integration handoff: #96 supplies `identity(Request) -> stable user ID` (or raises
@@ -119,9 +119,14 @@ branch's current Git revision, not inferred from these local test counts.
 - `uv pip check`: **PASS**, 79 installed packages compatible.
 - `make infra-check`: **PASS**, Render Blueprint schema validation only; no
   cloud resources created or deployed.
-- Real-model runs, real identity/provider/user onboarding and deployment:
-  **PENDING LIVE/EXTERNAL VERIFICATION**. The real-model evaluator is opt-in;
-  its synthetic state must not be presented as real provider/auth evidence.
+- [Real Hydrogen CLI evaluation](evidence/agent-evals/2026-12-02/README.md):
+  **35/35**, seven synthetic scenarios at five attempts each. This does not
+  verify the production model adapter.
+- [Controlled #96/#97 auth seam check](evidence/security/2026-12-02/auth-seams.md):
+  **PASS** with #109 session/connection code, stubbed Google identity and
+  controlled providers. This is not stock browser wiring or a merged build.
+- Production model adapter, real identity/provider/user onboarding and
+  deployment: **PENDING LIVE/EXTERNAL VERIFICATION**.
 
 Default/hosted legacy writes now return 403 and the default agent's business
 routes require identity composition. This is an intentional security contract
