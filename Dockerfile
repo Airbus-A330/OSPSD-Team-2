@@ -15,14 +15,11 @@ RUN groupadd --gid 10001 calendar && useradd --uid 10001 --gid calendar --no-cre
 WORKDIR /app
 COPY --from=dependencies /app/.venv /app/.venv
 COPY app/ /app/app/
-COPY agent_service/*.py /app/agent_service/
-COPY interface/*.py /app/interface/
-COPY interface/templates/ /app/interface/templates/
-COPY interface/static/ /app/interface/static/
+COPY agent_service/ /app/agent_service/
+COPY interface/ /app/interface/
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PORT=10000 GOOGLE_CALENDAR_NONINTERACTIVE=1
 USER 10001:10001
 EXPOSE 10000
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 CMD python -c "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ['PORT'] + '/readyz', timeout=3)"
-# One worker is required for the credential lock and process-local cache.
-# Disable access logs: raw paths contain event IDs; existing sanitized app logs remain.
-CMD ["sh", "-c", "exec uvicorn app.hosting:app --host 0.0.0.0 --port \"${PORT}\" --workers 1 --no-access-log"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 CMD python -c "import urllib.request; from app.container_runtime import runtime_settings; _, port, path = runtime_settings(); urllib.request.urlopen('http://127.0.0.1:' + str(port) + path, timeout=3)"
+# API stays the default. Agent/UI are separate opt-in local preview processes.
+CMD ["python", "-m", "app.container_runtime"]

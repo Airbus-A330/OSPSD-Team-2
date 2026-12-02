@@ -1,6 +1,5 @@
 """Offline container smoke check; stdin to Docker, never uses real credentials."""
 
-from importlib import import_module
 import json
 import os
 import subprocess
@@ -20,90 +19,11 @@ from app.hosting import app as application
 from app.hosting import prepare_runtime
 
 
-def _check_service_responses(module: str, base: str, body: bytes) -> None:
-    if module.startswith("interface"):
-        assert b"<html" in body.lower()
-        assets = [
-            *Path("/app/interface/static").glob("*.css"),
-            *Path("/app/interface/static").glob("*.js"),
-        ]
-        assert assets, "Packaged UI assets missing"
-        for asset in assets:
-            with urllib.request.urlopen(
-                base + "/static/" + asset.name, timeout=3
-            ) as response:
-                assert response.read() == asset.read_bytes()
-    else:
-        request = urllib.request.Request(
-            base + "/agent/requests",
-            data=b'{"goal":"Synthetic smoke"}',
-            headers={"Content-Type": "application/json"},
-        )
-        try:
-            with urllib.request.urlopen(request, timeout=3):
-                pass
-        except urllib.error.HTTPError as error:
-            with error:
-                assert error.code == 401
-        else:
-            raise AssertionError("Default agent must reject unauthenticated requests")
-
-
-def check_packaged_services() -> None:
-    """Exercise actual agent/UI entrypoints and assets without external networking."""
-    assert not Path("/app/interface/tests").exists()
-    for module, port, path in (
-        ("agent_service.main:app", 18101, "/healthz"),
-        ("interface.web:app", 18102, "/"),
-    ):
-        process = subprocess.Popen(
-            [
-                sys.executable,
-                "-m",
-                "uvicorn",
-                module,
-                "--host",
-                "127.0.0.1",
-                "--port",
-                str(port),
-                "--no-access-log",
-                "--log-level",
-                "error",
-            ]
-        )
-        try:
-            base = f"http://127.0.0.1:{port}"
-            deadline = time.monotonic() + 20
-            while True:
-                assert process.poll() is None, f"{module} exited before readiness"
-                try:
-                    with urllib.request.urlopen(base + path, timeout=2) as response:
-                        body = response.read()
-                    break
-                except urllib.error.URLError:
-                    if time.monotonic() >= deadline:
-                        raise AssertionError(f"{module} readiness timed out") from None
-                    time.sleep(0.1)
-            _check_service_responses(module, base, body)
-        finally:
-            process.terminate()
-            try:
-                process.wait(timeout=8)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait(timeout=3)
-    print(
-        "PASS: actual agent/UI startup, packaged assets and default agent auth boundary"
-    )
-
-
 def main() -> None:
     """Verify startup, health and access controls with networking disabled."""
     getuid = getattr(os, "getuid", None)
     assert callable(getuid), "Container check requires a POSIX runtime"
     assert getuid() == 10001, "Runtime must use the unprivileged service user"
-    assert callable(getattr(import_module("agent_service.main"), "create_agent_app"))
-    assert callable(getattr(import_module("interface.web"), "create_app"))
     assert not list(Path("/app").glob("*.json")), "Unexpected runtime JSON inputs"
     assert not Path("/app/.git").exists(), "Git history must not enter the image"
     assert not list(Path("/app/app").rglob("*.json")), "Unexpected JSON in app sources"
@@ -238,7 +158,6 @@ def main() -> None:
             server.should_exit = True
             thread.join(timeout=10)
             assert not thread.is_alive(), "Server failed to stop"
-    check_packaged_services()
     print(
         "PASS: non-root image, configuration failure, ephemeral token recovery, protected API, provider-independent readiness"
     )

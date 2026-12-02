@@ -100,7 +100,8 @@ verified per-user sessions/clients, HTTPS/cookie configuration and the real
 connection lifecycle are integrated. Default API legacy writes now fail closed;
 the old manual HTTP client is not a production approval path. Never disable that
 guard or use a global user token to make the preview work. The UI rejects
-non-local Host headers.
+non-local Host headers. The container defaults to the API; opt-in local UI/agent
+roles are documented in [the container preview guide](MS2_CONTAINER_PREVIEW.md).
 
 The Python web client owns HTTP requests and template rendering. The browser
 script only updates waiting text and disables duplicate clicks; it contains no
@@ -190,3 +191,9 @@ programmatic HTTP check, not a browser visual review or a human usability sessio
 Backend contracts and enforcement remain the source of truth. No provider SDK,
 database client, provider credentials, new workflow rule, or duplicated agent/auth
 subsystem is introduced by the interface.
+
+## Container packaging
+
+The shared image supports separate API, agent and UI processes. See
+[MS2 container preview](MS2_CONTAINER_PREVIEW.md) for local orchestration,
+private runtime configuration, persistence and remaining cloud-release gates.

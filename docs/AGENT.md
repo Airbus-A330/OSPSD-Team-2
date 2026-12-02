@@ -243,3 +243,9 @@ shared database across independent ephemeral service filesystems. Deployment
 must provide durable storage/backups or replace `RunStore` and the approval
 ledger with the agreed persistent database. Restart tests do not prove a Render
 free instance retains an unmounted database file.
+
+## Container packaging
+
+The shared image supports separate API, agent and UI processes. See
+[MS2 container preview](MS2_CONTAINER_PREVIEW.md) for local orchestration,
+private runtime configuration, persistence and remaining cloud-release gates.
