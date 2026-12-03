@@ -1,0 +1,182 @@
+"""The standalone agent HTTP boundary accepts interface requests and exposes status."""
+
+from pathlib import Path
+import time
+
+from fastapi.testclient import TestClient
+import pytest
+
+from agent_service.contracts import AgentRequest, ModelDecision, ToolCall
+from agent_service.main import build_agent_service, create_agent_app
+from agent_service.model import ScriptedModel
+from tests.agent.conftest import ControlledApi, build_service
+from app.identity import IdentityStore
+
+
+def test_agent_forwards_validated_session_without_persisting_it(tmp_path: Path) -> None:
+    api = ControlledApi()
+    service = build_service(
+        tmp_path,
+        ScriptedModel(
+            [
+                ModelDecision(
+                    action="tool_call",
+                    message="Read event",
+                    tool_call=ToolCall(
+                        call_id="1",
+                        name="read_calendar_event",
+                        arguments={"event_id": "event-1"},
+                    ),
+                ),
+                ModelDecision(action="complete", message="Done"),
+            ]
+        ),
+        api,
+    )
+    store = IdentityStore(tmp_path / "identity.sqlite")
+    token = store.create_session("subject", expires_at=int(time.time()) + 60).token
+    with TestClient(create_agent_app(service, store)) as client:
+        result = client.post(
+            "/agent/requests",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"goal": "Read the event"},
+        )
+        assert result.status_code == 200
+        assert api.session_tokens == [token]
+        assert token not in result.text
+    assert token.encode() not in (tmp_path / "agent.sqlite3").read_bytes()
+
+
+def signed_client(tmp_path: Path, service=None) -> TestClient:
+    store = IdentityStore(tmp_path / "identity.sqlite")
+    token = store.create_session("test-subject", expires_at=int(time.time()) + 60).token
+    return TestClient(
+        create_agent_app(service, store), headers={"Authorization": f"Bearer {token}"}
+    )
+
+
+def test_interface_can_submit_natural_language_and_retrieve_run(tmp_path: Path) -> None:
+    service = build_service(
+        tmp_path,
+        ScriptedModel(
+            [
+                ModelDecision(
+                    action="clarification",
+                    message="Which project should I prepare?",
+                )
+            ]
+        ),
+        ControlledApi(),
+    )
+    with signed_client(tmp_path, service) as client:
+        response = client.post(
+            "/agent/requests", json={"goal": "Prepare the project kickoff"}
+        )
+        stored = client.get(f"/agent/runs/{response.json()['run_id']}")
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "needs_clarification"
+    assert stored.status_code == 200
+    assert stored.json()["request"] == AgentRequest(
+        goal="Prepare the project kickoff"
+    ).model_dump(mode="json")
+
+
+def test_health_does_not_require_model_credentials() -> None:
+    with TestClient(create_agent_app()) as client:
+        response = client.get("/healthz")
+
+    assert response.json() == {"status": "ok"}
+
+
+def test_unknown_run_cancel_and_status_return_404(tmp_path: Path) -> None:
+    service = build_service(tmp_path, ScriptedModel([]), ControlledApi())
+    with signed_client(tmp_path, service) as client:
+        assert client.get("/agent/runs/missing").status_code == 404
+        assert client.post("/agent/runs/missing/cancel").status_code == 404
+
+
+def test_incomplete_real_model_configuration_fails_closed(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "controlled-not-a-real-key")
+    monkeypatch.delenv("AGENT_MODEL", raising=False)
+    build_agent_service.cache_clear()
+    try:
+        with signed_client(tmp_path) as client:
+            response = client.post("/agent/requests", json={"goal": "Read an event"})
+    finally:
+        build_agent_service.cache_clear()
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "detail": {
+            "code": "agent_configuration_error",
+            "message": "Agent service configuration is incomplete",
+            "retryable": False,
+        }
+    }
+
+
+def test_runs_and_conversations_are_scoped_to_authenticated_owner(
+    tmp_path: Path,
+) -> None:
+    service = build_service(
+        tmp_path,
+        ScriptedModel(
+            [ModelDecision(action="clarification", message="Which project?")]
+        ),
+        ControlledApi(),
+    )
+    store = IdentityStore(tmp_path / "identity.sqlite")
+    expiry = int(time.time()) + 60
+    token_a = store.create_session("subject-a", expires_at=expiry).token
+    token_b = store.create_session("subject-b", expires_at=expiry).token
+    with TestClient(create_agent_app(service, store)) as client:
+        assert (
+            client.post("/agent/requests", json={"goal": "prepare"}).status_code == 401
+        )
+        assert (
+            client.get(
+                "/agent/runs/unknown", headers={"Authorization": "Bearer invalid"}
+            ).status_code
+            == 401
+        )
+        a = {"Authorization": f"Bearer {token_a}"}
+        b = {"Authorization": f"Bearer {token_b}"}
+        result = client.post(
+            "/agent/requests", headers=a, json={"goal": "prepare"}
+        ).json()
+        run_id = result["run_id"]
+        conversation_id = result["conversation_id"]
+        assert client.get(f"/agent/runs/{run_id}", headers=a).status_code == 200
+        assert client.get(f"/agent/runs/{run_id}", headers=b).status_code == 404
+        assert client.post(f"/agent/runs/{run_id}/cancel", headers=b).status_code == 404
+        assert (
+            client.post(
+                "/agent/requests",
+                headers=b,
+                json={"goal": "prepare", "conversation_id": conversation_id},
+            ).status_code
+            == 404
+        )
+        restarted_service = build_service(tmp_path, ScriptedModel([]), ControlledApi())
+        restarted = create_agent_app(
+            restarted_service, IdentityStore(tmp_path / "identity.sqlite")
+        )
+        with TestClient(restarted) as restarted_client:
+            assert (
+                restarted_client.get(f"/agent/runs/{run_id}", headers=a).status_code
+                == 200
+            )
+            assert (
+                restarted_client.get(f"/agent/runs/{run_id}", headers=b).status_code
+                == 404
+            )
+            store.revoke(token_a)
+            assert client.get(f"/agent/runs/{run_id}", headers=a).status_code == 401
+            assert (
+                restarted_client.get(f"/agent/runs/{run_id}", headers=a).status_code
+                == 401
+            )

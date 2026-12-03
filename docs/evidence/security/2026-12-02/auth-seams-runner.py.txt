@@ -1,0 +1,106 @@
+"""Temporary proof of #109 auth components against #108, not stock wiring."""
+
+import asyncio
+from contextlib import nullcontext
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+import os
+
+import httpx
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+import app
+app.__path__.append('/tmp/issue97-auth-seams')
+from app.identity import IdentityStore
+from app.identity_http import identity_from_store, router
+from app.provider_connections import ProviderConnection, ProviderConnectionStore
+from app.user_workflow import UserWorkflowResolver
+from app.approval_api import create_approval_app
+from app.kickoff_execution import KickoffActions
+from app.main import create_app
+from agent_service.approvals import HttpProposalRegistrar
+from agent_service.main import create_agent_app
+from agent_service.model import ScriptedModel
+from agent_service.service import AgentLimits, AgentService
+from agent_service.store import SQLiteRunStore
+from agent_service.tools import ToolRegistry
+from interface.agent_client import HTTPAgentClient
+from tests.agent.conftest import ControlledApi
+from tests.agent.test_approval_integration import propose_decision
+from tests.test_execution_controls import kickoff
+
+
+def run(path):
+    ledger, fixture_api, draft, _, calls, _, _, fixture_resolver = kickoff.__wrapped__(path)
+    fixture_api.close()
+    workflow = fixture_resolver('fixture', 'fixture').__enter__()
+    identity_store = IdentityStore(path / 'identity.db')
+    connections = ProviderConnectionStore(path / 'connections.db', os.urandom(32))
+
+    def build(rows):
+        assert set(rows) == {'calendar', 'storage', 'issue_tracker'}
+        assert all(c.account_id == 'synthetic-alice-target' for c in rows.values())
+        return nullcontext(workflow)
+
+    resolver = UserWorkflowResolver(connections, build)
+
+    def guard(owner, connection):
+        if not resolver.permission(owner, connection):
+            raise PermissionError
+
+    def identity(request):
+        return identity_from_store(request, identity_store)
+
+    approved = create_approval_app(ledger, identity, KickoffActions(guard, resolver.workflow))
+    application = FastAPI()
+    application.state.identity_store = identity_store
+    application.include_router(router)
+    application.mount('/', create_app(approved))
+    with TestClient(application) as api, patch.dict(os.environ, {'GOOGLE_SIGNIN_CLIENT_ID':'synthetic-client'}), patch('app.identity_http.verify_google_identity', side_effect=lambda credential, _: credential):
+        alice_token, bob_token = [api.post('/auth/google', json={'credential':subject}).json()['access_token'] for subject in ('synthetic-alice','synthetic-bob')]
+        alice = identity_store.authenticate(alice_token)
+        assert alice and alice != identity_store.authenticate(bob_token)
+        for kind in ('calendar','storage','issue_tracker'):
+            connections.connect(alice, kind, ProviderConnection('synthetic-alice-target','test',None,b'synthetic-secret'))
+        connection = connections.connection_set(alice)
+        with httpx.Client(base_url='http://testserver/approved/', headers={'Authorization': f'Bearer {alice_token}'}, transport=httpx.MockTransport(lambda req: relay(api, req))) as http:
+            def service(owner):
+                assert owner == alice
+                return AgentService(model=ScriptedModel([propose_decision(draft['action']['changes'])]), tools=ToolRegistry(ControlledApi()), store=SQLiteRunStore(path / 'agent.db', owner=owner), limits=AgentLimits(), approvals=HttpProposalRegistrar(http, connection))
+            with TestClient(create_agent_app(identity=identity, service_for_owner=service)) as agent:
+                async def transport(req):
+                    return relay(agent if req.url.port == 8801 else api, req)
+                async def browser_adapter():
+                    client = HTTPAgentClient('http://127.0.0.1:8801', alice_token, approval_url='http://127.0.0.1:8800/approved', transport=httpx.MockTransport(transport))
+                    first = await client.submit('Synthetic kickoff')
+                    assert first.state == 'awaiting approval' and first.proposal and not calls
+                    other = {'Authorization': f'Bearer {bob_token}'}
+                    url = f'/approved/proposals/{first.proposal.proposal_id}'
+                    assert api.get(url, headers=other).status_code == 404
+                    assert api.post(url + '/approve', headers=other, json={'digest': first.proposal.digest}).status_code == 404
+                    outcome = await client.decide(first.run_id, first.proposal.proposal_id, first.proposal.digest, 'approve', '')
+                    assert outcome.state == 'succeeded' and calls == ['storage','issue','calendar']
+                    own = {'Authorization': f'Bearer {alice_token}'}
+                    assert api.post(url + '/execute', headers=own).status_code == 409
+                    second = await client.submit('Another synthetic kickoff')
+                    assert second.state == 'awaiting approval' and second.proposal
+                    connections.disconnect(alice, 'storage')
+                    next_url = f'/approved/proposals/{second.proposal.proposal_id}'
+                    assert api.post(next_url + '/approve', headers=own, json={'digest':second.proposal.digest}).status_code == 403
+                    assert api.post('/auth/logout', headers=own).status_code == 204
+                    assert api.get(url, headers=own).status_code == 401
+                    assert agent.get('/agent/runs/' + first.run_id, headers=own).status_code == 401
+                    assert calls == ['storage','issue','calendar']
+                asyncio.run(browser_adapter())
+
+
+def relay(client, req):
+    response = client.request(req.method, req.url.path, headers=dict(req.headers), content=req.content)
+    return httpx.Response(response.status_code, content=response.content, headers=response.headers, request=req)
+
+
+with TemporaryDirectory() as directory:
+    run(Path(directory))
+print('PASS: #109 real session and connection stores/resolver + #108 agent/API/workflow/HTTP UI adapter; synthetic Google verifier and providers; exact approval, cross-user rejection, no replay, connection rotation, logout revoked on both surfaces')
