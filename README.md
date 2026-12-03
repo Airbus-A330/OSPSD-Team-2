@@ -53,7 +53,7 @@ resources, health, release, telemetry, recovery path, costs, and blast radius.
 [Delivery and rollback](docs/DELIVERY.md) documents the container and Render
 foundation. Delivery supports `hw3-ms2-submission`, builds one immutable image,
 and deploys the agent and API services from that same digest. The successful
-release-candidate run, both Render deployment IDs, service health, Calendar CRUD
+final release run, both Render deployment IDs, service health, Calendar CRUD
 smoke, and cleanup are retained in the
 [2026-12-02 evidence record](docs/evidence/release/2026-12-02/README.md).
 [HW3 deployment and verification](docs/HW3_DEPLOYMENT.md) records the prior

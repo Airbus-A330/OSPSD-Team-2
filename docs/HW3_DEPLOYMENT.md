@@ -6,7 +6,7 @@ Delivery updates the existing combined web/API service and agent service from
 the same immutable image digest. The operator must apply environment settings
 to those services separately. The [Blueprint](../infra/render.template.yaml)
 defines both services and one managed PostgreSQL 16 database. Secret values
-belong in protected runtime configuration. The verified candidate deployment is
+belong in protected runtime configuration. The verified final deployment is
 recorded in [release evidence](evidence/release/2026-12-02/README.md).
 
 | API inputs | Operator setup |

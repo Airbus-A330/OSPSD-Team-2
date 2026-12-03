@@ -234,9 +234,9 @@ successful response. Response bodies, headers and exception messages are never
 included. These fields diagnose future runs; they cannot recover details omitted
 from older evidence.
 
-The current Milestone 2 release candidate is source
-`ff31fd4cef06a8d61669afc93893f985ac6c95ca`, verified by
-[Delivery run 47029009871, attempt 2](https://github.com/Airbus-A330/OSPSD-Team-2/actions/runs/47029009871/attempts/2).
+The final Milestone 2 release revision is
+`2265f9de57b40047acf0568b2424a5abc750a270`, verified by
+[Delivery run 47034869801](https://github.com/Airbus-A330/OSPSD-Team-2/actions/runs/47034869801).
 Its [sanitized retained evidence](evidence/release/2026-12-02/README.md) records
 the immutable digest, both Render deployment IDs, service health, Calendar CRUD
 smoke, and cleanup.

@@ -8,9 +8,9 @@ and configuration-selected storage implementations.
 
 ## Verified release candidate
 
-- Source: `ff31fd4cef06a8d61669afc93893f985ac6c95ca`
-- Delivery: [run 47029009871, attempt 2](https://github.com/Airbus-A330/OSPSD-Team-2/actions/runs/47029009871/attempts/2)
-- Image: `ghcr.io/airbus-a330/ospsd-team-2@sha256:1d947d9f9ae9601bfa74fca9a39223381ed6dd99afe14ad81830749e335919ef`
+- Source: `2265f9de57b40047acf0568b2424a5abc750a270`
+- Delivery: [run 47034869801](https://github.com/Airbus-A330/OSPSD-Team-2/actions/runs/47034869801)
+- Image: `ghcr.io/airbus-a330/ospsd-team-2@sha256:55c9fcbfac95fee26132aa61e1f36e8d23c9a7c2aa37a695a89e7814ea65dac0`
 - Both Render services reached `live` from that digest.
 - Agent health returned HTTP 200.
 - Real-provider Calendar CRUD smoke passed and cleanup was confirmed.
@@ -22,12 +22,13 @@ and configuration-selected storage implementations.
 - [Readiness ledger](https://github.com/Airbus-A330/OSPSD-Team-2/blob/hw3-ms2-submission/docs/READINESS.md)
 - [Retained Delivery evidence](https://github.com/Airbus-A330/OSPSD-Team-2/blob/hw3-ms2-submission/docs/evidence/release/2026-12-02/README.md)
 
-## Evidence limits
+## Known evidence limits
 
 The retained Delivery record verifies deployment, agent health, Calendar CRUD,
 and cleanup. It does not by itself verify the separate uncoached user exercise,
 production-model improvement record, deployed telemetry walkthrough,
 load/capacity test, delivered alert lifecycle, failure-recovery exercise,
-database restore, or external onboarding/review. Do not publish this draft until
-the readiness ledger's required release gates are closed or the approved launch
-decision explicitly records their restrictions.
+database restore, or external onboarding. These are recorded as manual evidence
+limits in the readiness ledger and are not represented as completed by this
+release. The team reviewed those limits and approved the Milestone 2 release and
+submission.

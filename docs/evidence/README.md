@@ -51,7 +51,7 @@ Never infer or fabricate a missing value. Use `NOT RETAINED` and add the item to
 | --- | --- | --- |
 | Historical HW2 deployment | [`../DEPLOYMENT_HISTORY.md`](../DEPLOYMENT_HISTORY.md) | Historical mixed log; not Milestone 2 proof |
 | Historical Delivery | [`delivery/`](delivery/README.md) | Known-good HW2 run and explicitly incomplete rollback artifacts |
-| Milestone 2 release candidate | [`release/2026-12-02/`](release/2026-12-02/README.md) | Exact source, immutable image, both Render deployments, service health, Calendar CRUD smoke and cleanup |
+| Milestone 2 final release | [`release/2026-12-02/`](release/2026-12-02/README.md) | Exact source, immutable image, both Render deployments, service health, Calendar CRUD smoke and cleanup |
 | Local telemetry | [`telemetry-local/`](telemetry-local/README.md) | Local synthetic capture only |
 | Historical hosted reliability | [`reliability-live/`](reliability-live/README.md) | HW2 API, Delivery, dashboard, and SLI evidence with stated limits |
 | Local reliability | [`reliability-local/`](reliability-local/README.md) | Local synthetic evidence |
