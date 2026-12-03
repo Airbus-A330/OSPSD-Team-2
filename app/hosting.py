@@ -14,6 +14,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from google.oauth2.credentials import Credentials
 from starlette.responses import JSONResponse
+from starlette.routing import Route
 
 from app.database import DATABASE_ERRORS, Postgres, transaction
 from app.connection_http import authorization_return_url
@@ -169,6 +170,17 @@ def create_hosted_app() -> FastAPI:
             {"status": "ready" if is_ready else "not_ready"},
             status_code=200 if is_ready else 503,
         )
+
+    if os.getenv("SERVICE_ROLE") == "web":
+        # Standalone API containers do not load UI settings or browser sessions.
+        from interface.web import create_environment_app
+
+        interface = create_environment_app()
+        for path in ("/", "/usage", "/static/{path:path}"):
+            application.router.routes.append(
+                Route(path, interface, methods=["GET", "HEAD"])
+            )
+        application.router.routes.append(Route("/action", interface, methods=["POST"]))
 
     return application
 

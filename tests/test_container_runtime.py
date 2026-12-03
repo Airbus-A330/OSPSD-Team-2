@@ -12,7 +12,7 @@ def test_default_preserves_api_delivery(monkeypatch):
     assert runtime_settings() == ("app.hosting:app", 10000, "/readyz")
 
 
-@pytest.mark.parametrize("role", ["agent", "ui"])
+@pytest.mark.parametrize("role", ["agent", "ui", "web"])
 def test_preview_services_require_explicit_opt_in(monkeypatch, role):
     monkeypatch.setenv("SERVICE_ROLE", role)
     monkeypatch.delenv("MS2_LOCAL_PREVIEW", raising=False)
@@ -25,6 +25,7 @@ def test_preview_services_require_explicit_opt_in(monkeypatch, role):
     [
         ("agent", "agent_service.main:app", "/healthz"),
         ("ui", "interface.web:app", "/"),
+        ("web", "app.hosting:app", "/readyz"),
     ],
 )
 def test_role_selects_independent_process_and_health_probe(

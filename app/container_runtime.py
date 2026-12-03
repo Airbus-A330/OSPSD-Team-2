@@ -11,11 +11,12 @@ def runtime_settings() -> tuple[str, int, str]:
     role = os.getenv("SERVICE_ROLE", "api")
     targets = {
         "api": ("app.hosting:app", "/readyz"),
+        "web": ("app.hosting:app", "/readyz"),
         "agent": ("agent_service.main:app", "/healthz"),
         "ui": ("interface.web:app", "/"),
     }
     if role not in targets:
-        raise ValueError("SERVICE_ROLE must be api, agent or ui")
+        raise ValueError("SERVICE_ROLE must be api, web, agent or ui")
     if role != "api" and os.getenv("MS2_LOCAL_PREVIEW") != "1":
         required = (
             ("DATABASE_URL", "AGENT_API_BASE_URL", "OPENAI_API_KEY", "AGENT_MODEL")
@@ -38,7 +39,7 @@ def runtime_settings() -> tuple[str, int, str]:
         )
         if any(urlsplit(os.environ[key]).scheme != "https" for key in urls):
             raise ValueError("Deployed service URLs must use HTTPS")
-        if role == "ui" and os.getenv("INTERFACE_SECURE_COOKIE") != "1":
+        if role in {"ui", "web"} and os.getenv("INTERFACE_SECURE_COOKIE") != "1":
             raise ValueError("The deployed UI requires secure cookies")
     try:
         port = int(os.getenv("PORT", "10000"))

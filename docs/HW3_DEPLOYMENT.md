@@ -2,7 +2,7 @@
 
 ## MS2 release configuration
 
-Delivery updates the image of the existing API service. The operator must apply the environment settings to that service separately. The [Blueprint](../infra/render.template.yaml) provisions three web services at the same immutable image digest and one managed PostgreSQL 16 database. Secret values belong in protected runtime configuration.
+Delivery updates the image of the existing API service. The operator must apply the environment settings to that service separately. The [Blueprint](../infra/render.template.yaml) defines a combined web/API service and an agent service at the same immutable image digest and one managed PostgreSQL 16 database. Secret values belong in protected runtime configuration.
 
 | API inputs | Operator setup |
 | --- | --- |
@@ -16,13 +16,13 @@ Delivery updates the image of the existing API service. The operator must apply 
 
 Startup logs identify unavailable capability names. `/healthz` reports process liveness. `/readyz` returns 503 until the stores, resolver, approval execution, sign-in and provider configuration are available. Neither probe contacts providers. MS2 authenticates real user sessions and constructs clients from owner-bound grants. The legacy single-account cache initializer and global bearer middleware do not belong on this request path.
 
-### Deploy the three roles
+### Deploy the web/API and agent roles
 
-1. Publish the verified image through the release process. Render the template with `python scripts/render_blueprint.py --image REGISTRY/IMAGE@sha256:DIGEST` and apply that materialized YAML in the intended workspace. Reconcile the existing API service by name and confirm the single Free database and three Free web services in the plan.
-2. Use the actual assigned HTTPS origins. Set the agent's `AGENT_API_BASE_URL`, `OPENAI_API_KEY` and `AGENT_MODEL`. The existing step, time, token and retry limits still apply. Set the UI's `INTERFACE_API_URL`, `INTERFACE_AGENT_URL`, `INTERFACE_ALLOWED_HOSTS` (UI hostname and 127.0.0.1 for the image's loopback health check), and `GOOGLE_SIGNIN_CLIENT_ID`. The Blueprint enables secure UI cookies. Only the API needs the provider app secrets and grant encryption key. Keep the UI free of database credentials.
-3. Complete the API inputs above. Register the UI origin for Google sign-in and the exact API callbacks with each provider. Use a stable encryption key across restarts. Leave `MS2_LOCAL_PREVIEW` unset for deployed roles.
-4. Start with an empty database. Store schemas initialize transactionally and concurrently under an advisory lock. Onboard the course test users again. Local SQLite demo data stays local. Confirm the target contains no existing user data requiring migration before switching an existing deployment.
-5. Record the three deployed URLs and matching image digest. Warm the free services, then check API `/healthz` and `/readyz`, agent `/healthz`, and the UI home page. Open the UI as a real user, sign in, connect the three providers, submit S1, review the exact action, approve, confirm all three artifacts, and use the same session for the S2 read of the run's Calendar event. Retain sanitized run and proposal IDs, responses, provider references and cleanup. Restart the API and agent and verify the same user can read the existing run.
+1. Update the existing submission service at `https://ospsd-team-2-5ogi.onrender.com/` with the verified image first. It can start in the existing API role. Then switch that service to `SERVICE_ROLE=web` and deploy its saved settings. Older images do not recognize the web role. Keep the existing database and Render health check at `/readyz`.
+2. Set `INTERFACE_ALLOWED_HOSTS=ospsd-team-2-5ogi.onrender.com`, `INTERFACE_API_URL=https://ospsd-team-2-5ogi.onrender.com`, `INTERFACE_SECURE_COOKIE=1` and `PROVIDER_OAUTH_RETURN_URL=https://ospsd-team-2-5ogi.onrender.com/` on this service. Use the existing agent's HTTPS URL for `INTERFACE_AGENT_URL` and the registered web client ID for `GOOGLE_SIGNIN_CLIENT_ID`.
+3. Add `https://ospsd-team-2-5ogi.onrender.com` to the Google web client's authorized JavaScript origins. Register the three callback paths in the table above on this host. Keep `MS2_LOCAL_PREVIEW` unset in production.
+4. Keep the agent's `AGENT_API_BASE_URL` pointed at the combined service. Verify the homepage renders the workspace, the stylesheet loads, and `/readyz` returns ready. Check the agent's health endpoint.
+5. Sign in on the submission domain, connect the providers, submit S1, review the exact action, approve, confirm all three artifacts, and use the same session for the S2 read. Retain sanitized run and proposal IDs, responses, provider references and cleanup. Restart the API and agent and verify the same user can read the existing run.
 
 The Managed Free PostgreSQL database is intended for this course launch/demo period. Render currently limits a free database to 30 days. Review its expiry against grading and the team's 2026-12-16 teardown review. Export any required backup and preserve the encryption key separately before expiry or teardown. [Render Free service limits](https://render.com/docs/free#free-render-postgres)
 

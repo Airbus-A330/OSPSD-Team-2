@@ -21,6 +21,10 @@ commit, deployed product and getting-started page, reproducible tests, real-mode
 and safety evaluations, and operational evidence. Verify that course staff can
 open each intended link and sign in as ordinary users.
 
+## Deployed product
+
+[Open Kickoff Handoff](https://ospsd-team-2-5ogi.onrender.com/) · [Getting started](INTERFACE.md#hosted-sign-in)
+
 ## Extra Credits Claimed
 
 Summary and verification status: [extra-credit evidence index](evidence/extra-credit/README.md).

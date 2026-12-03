@@ -7,7 +7,11 @@ contents, and send one request to Team 2's API. The current preview uses the
 selected scenario while identity, durable approval, and run-history integration
 remain separate workstreams.
 
-## For the person using the interface
+## Hosted sign-in
+
+Open [Kickoff Handoff](https://ospsd-team-2-5ogi.onrender.com/) and select **Account**. Sign in with Google, refresh your account status, and connect Calendar. This site serves the workspace and handles the provider callback.
+
+## Local preview
 
 1. Ask the operator to start the interface, then open **http://127.0.0.1:8002**.
 2. Check which environment the operator supplied. The current preview uses one
