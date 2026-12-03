@@ -2,7 +2,12 @@
 
 ## MS2 release configuration
 
-Delivery updates the image of the existing API service. The operator must apply the environment settings to that service separately. The [Blueprint](../infra/render.template.yaml) defines a combined web/API service and an agent service at the same immutable image digest and one managed PostgreSQL 16 database. Secret values belong in protected runtime configuration.
+Delivery updates the existing combined web/API service and agent service from
+the same immutable image digest. The operator must apply environment settings
+to those services separately. The [Blueprint](../infra/render.template.yaml)
+defines both services and one managed PostgreSQL 16 database. Secret values
+belong in protected runtime configuration. The verified candidate deployment is
+recorded in [release evidence](evidence/release/2026-12-02/README.md).
 
 | API inputs | Operator setup |
 | --- | --- |
@@ -36,7 +41,8 @@ connection must survive replacement of the API instance. Keep the session valid
 through deployment, CRUD and cleanup. A static MS1 application token cannot
 authenticate an MS2 user. Check both `agent-delivery.json` and `delivery.json`
 for image, deploy ID, platform status, failure stage and health/smoke outcomes
-before tagging.
+before tagging. For the current candidate, both files are retained and pass in
+the [2026-12-02 release record](evidence/release/2026-12-02/README.md).
 
 ## Historical Milestone 1 procedure and evidence
 

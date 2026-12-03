@@ -1,6 +1,7 @@
 # Delivery and rollback
 
-MS2 Delivery updates the existing API service by digest. See [MS2 runtime settings and the production deployment gap](HW3_DEPLOYMENT.md#ms2-release-configuration).
+MS2 Delivery updates the existing API and agent services by digest. See
+[MS2 runtime settings](HW3_DEPLOYMENT.md#ms2-release-configuration).
 
 Retained HW2 evidence records an immutable
 deployment with real-provider smoke/cleanup and a bounded faulty-release recovery
@@ -73,12 +74,17 @@ environment's deployment-branch policy allows `hw3-ms2-submission` as well as MS
 secrets and service variables. This workflow change does not edit platform policy.
 A blocked environment requires that configuration change, not removing protection.
 
-The existing Dockerfile still packages and starts only `app.hosting:app`.
-Delivering this API from the MS2 branch permits fixed-workflow storage verification;
-it does not deploy the interface or agent, or certify multi-user MS2 readiness.
-Delivery's automated live smoke covers Calendar CRUD and cleanup. Run the separate
-three-provider verification with fresh requests for Team 3 and Team 6, retaining
-the same image digest across the configuration change and cleaning each run.
+The shared Dockerfile packages the API, agent, and web interface. `SERVICE_ROLE`
+selects the process from the same immutable image. MS2 Delivery deploys the
+agent service first and requires its `/healthz` response, then deploys the API/web
+service and requires `/readyz`, Calendar CRUD smoke, and cleanup. The successful
+release-candidate run used one digest for both Render deployment IDs; see the
+[retained record](evidence/release/2026-12-02/README.md).
+
+Calendar smoke does not certify the full authenticated UI → agent → API journey
+or the three-provider workflow. Those require their separate evidence records.
+For a configuration-only Team 3/Team 6 storage comparison, retain the same image
+digest across the configuration change and clean each exact provider record.
 
 ## Normal release and failure behavior
 
@@ -227,3 +233,10 @@ failure reports no HTTP status for that stage, rather than reusing a prior
 successful response. Response bodies, headers and exception messages are never
 included. These fields diagnose future runs; they cannot recover details omitted
 from older evidence.
+
+The current Milestone 2 release candidate is source
+`ff31fd4cef06a8d61669afc93893f985ac6c95ca`, verified by
+[Delivery run 47029009871, attempt 2](https://github.com/Airbus-A330/OSPSD-Team-2/actions/runs/47029009871/attempts/2).
+Its [sanitized retained evidence](evidence/release/2026-12-02/README.md) records
+the immutable digest, both Render deployment IDs, service health, Calendar CRUD
+smoke, and cleanup.

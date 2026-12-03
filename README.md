@@ -48,14 +48,17 @@ resources, health, release, telemetry, recovery path, costs, and blast radius.
 
 ---
 
-## Historical delivery foundation
+## Delivery foundation
 
-[Delivery and rollback](docs/DELIVERY.md) documents the existing container and
-Render foundation. Its automatic trigger currently targets `hw3-ms1-submission`;
-the release owner must review and update that trigger for the eventual Milestone 2
-release branch. [HW3 deployment and verification](docs/HW3_DEPLOYMENT.md) records
-the prior three-provider integration, while [READINESS.md](docs/READINESS.md)
-distinguishes historical evidence from the new release gates.
+[Delivery and rollback](docs/DELIVERY.md) documents the container and Render
+foundation. Delivery supports `hw3-ms2-submission`, builds one immutable image,
+and deploys the agent and API services from that same digest. The successful
+release-candidate run, both Render deployment IDs, service health, Calendar CRUD
+smoke, and cleanup are retained in the
+[2026-12-02 evidence record](docs/evidence/release/2026-12-02/README.md).
+[HW3 deployment and verification](docs/HW3_DEPLOYMENT.md) records the prior
+three-provider integration, while [READINESS.md](docs/READINESS.md) distinguishes
+completed release evidence from remaining manual gates.
 
 Historical HW2 verification is retained in
 [docs/FINAL_VERIFICATION.md](docs/FINAL_VERIFICATION.md). Current Milestone 2
@@ -64,22 +67,20 @@ release gates and evidence links are collected in
 
 # Quick Start
 
-## Web interface preview (HW3 Milestone 2)
+## Web interface (HW3 Milestone 2)
 
 The Python-rendered web client lives in `interface/`. See the
-[getting-started guide](docs/INTERFACE.md) for the manual kickoff scenario,
-controlled demo, error recovery, agent connection, and pending account/approval
-integration.
-After starting the API, run `make interface-run` and open http://127.0.0.1:8002.
-This is a local single-test-account preview, not a public multi-user release.
+[getting-started guide](docs/INTERFACE.md) for sign-in, provider connections,
+the manual and agent-assisted kickoff scenarios, exact approval, status refresh,
+and actionable recovery guidance. The hosted product is
+<https://ospsd-team-2-5ogi.onrender.com/>.
 
-The in-progress identity migration now requires authenticated sessions on API
-and agent routes. The per-user resolver and approval API require explicit
-runtime configuration; direct Calendar reads use the owner's connection, while
-direct Calendar mutations use the same authenticated owner boundary. Agent-proposed
-kickoff writes still require exact approval. The preview
-interface is not yet integrated with this authenticated flow.
-The identity and integration status is documented in [the design](docs/DESIGN.md#identity-and-provider-connection-migration-96).
+For local interface development, start the API and agent using the documented
+configuration, run `make interface-run`, and open <http://127.0.0.1:8002>.
+Authenticated sessions identify the owner; provider connections and approvals
+are owner-scoped, and agent-proposed writes require exact approval before the
+API dispatches them. The identity and approval architecture is documented in
+[the design](docs/DESIGN.md#identity-and-provider-connection-migration-96).
 
 ## Requirements
 

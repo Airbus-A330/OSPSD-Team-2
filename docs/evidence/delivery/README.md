@@ -12,6 +12,15 @@ local validation nor a successful build alone is treated as deployment evidence.
 | Bounded faulty revision | [Fault commit](https://github.com/Airbus-A330/OSPSD-Team-2/commit/6ab6f25bd2fe4e6ce2d6f5959ad3e522452cb653) | `6ab6f25bd2fe4e6ce2d6f5959ad3e522452cb653` | Not retained in repository evidence | Not applicable before recovery | EXPECTED GET FAILURE OBSERVED |
 | Restore known-good behavior | See [game-day record](../../reliability/game-day.md) | `7854d695cc2b8e84752ec3b4e4aacd2042125478` | `sha256:97e205b2532e5420035c1e57aa489b09d9efe96be1dbefda2452290f7b4f020c` | Passed / confirmed | SUCCESS |
 
+## Current Milestone 2 release candidate
+
+The current candidate is retained separately at
+[`release/2026-12-02/`](../release/2026-12-02/README.md). Delivery run
+`47029009871`, attempt 2, binds source
+`ff31fd4cef06a8d61669afc93893f985ac6c95ca` to one immutable image used by
+both live Render services. Agent health returned HTTP 200; Calendar CRUD smoke
+passed and cleanup was confirmed.
+
 Run `43064300096` is the retained known-good recovery reference. It is not
 mislabelled as the later rollback workflow run. The team confirmed recovery used
 the documented Delivery process, restored that known-good behavior, and reran the

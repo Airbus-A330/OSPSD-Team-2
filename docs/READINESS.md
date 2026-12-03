@@ -4,7 +4,7 @@ This is the canonical entry point for Build and Ship readiness. `PASS` means the
 linked retained artifact proves the claim. A procedure or historical HW2 record
 does not make a future release pass.
 
-Current planning revision: `5832532be3e0278ca456c7e2f638fdd032fbacb4`
+Verified Delivery source revision: `ff31fd4cef06a8d61669afc93893f985ac6c95ca`
 
 ## Documentation map
 
@@ -14,8 +14,8 @@ Current planning revision: `5832532be3e0278ca456c7e2f638fdd032fbacb4`
 | [Product brief](HW3_MS2_PRODUCT_BRIEF.md) | Product, users, scenarios, measures, and assumptions for team/reviewers | Requirements | Links controlled assumption test; user discovery remains open |
 | [Design](DESIGN.md) | Current architecture and decisions for engineers/reviewers | Design | Links readiness rather than embedding execution logs |
 | [Interface guide](INTERFACE.md) | User/operator steps for the current client | Instructions and explicit limitations | Automated tests linked; final hosted walkthrough pending |
-| [Deployment](DEPLOYMENT.md) | Build/deploy/verify/teardown procedure for operators | Instructions | Exact-release record pending |
-| [Delivery](DELIVERY.md) | CI/CD and rollback procedure for release operators | Instructions | Historical HW2 artifacts linked separately |
+| [Deployment](DEPLOYMENT.md) | Build/deploy/verify/teardown procedure for operators | Instructions | [Exact-candidate Delivery record](evidence/release/2026-12-02/README.md) retained |
+| [Delivery](DELIVERY.md) | CI/CD and rollback procedure for release operators | Instructions | Current release-candidate and historical HW2 artifacts are linked separately |
 | [Observability](OBSERVABILITY.md) | Signal schema, dashboard, and verification procedure | Instructions plus labeled historical evidence | Local/historical artifacts linked with limitations |
 | [Operations](OPERATIONS.md) | Ownership, costs, retention, and quick reference | Instructions and planning | Team-observed $0 cost and 2026-12-16 teardown review are recorded |
 | [Testing](TESTING.md) | Automated test boundaries and commands | Instructions | Test outputs must be retained for exact candidate |
@@ -31,13 +31,13 @@ whether the linked proof is sufficient.
 
 | Requirement | Status | Release/commit | Evidence |
 | --- | --- | --- | --- |
-| Product brief and scenarios | PASS | planning revision above | [Product brief](HW3_MS2_PRODUCT_BRIEF.md) |
-| Milestone tracker | PASS | planning revision above | [Tracker](HW3_MS2_TRACKER.md) |
-| Reader-first architecture/design | PASS | working tree pending review | [Design](DESIGN.md) |
+| Product brief and scenarios | PASS | verified revision above | [Product brief](HW3_MS2_PRODUCT_BRIEF.md) |
+| Milestone tracker | PASS | verified revision above | [Tracker](HW3_MS2_TRACKER.md) |
+| Reader-first architecture/design | PASS | verified revision above | [Design](DESIGN.md) |
 | Manual interface controlled scenario | PASS — automated verification | current branch | `interface/tests/`; [interface guide](INTERFACE.md) |
 | Uncoached interface walkthrough | MANUAL EVIDENCE REQUIRED | release candidate | No retained human record yet |
 | Integrated agent service | PASS — automated verification | current branch | `agent_service/`, HTTP/tool/model boundaries, and [agent guide](AGENT.md) |
-| Deterministic agent tests | PASS — automated verification | current branch | `tests/agent/`; retain exact-commit CI output after merge |
+| Deterministic agent tests | PASS — exact-commit CI | `ff31fd4cef06a8d61669afc93893f985ac6c95ca` | `tests/agent/`; [Delivery run 47029009871](https://github.com/Airbus-A330/OSPSD-Team-2/actions/runs/47029009871) |
 | Real-model evaluations (≥5 per key scenario) | PASS — retained controlled evaluation | 2026-12-02 evidence | [35/35 Hydrogen/Antigravity trials](evidence/agent-evals/2026-12-02/README.md); distinct from the production OpenAI adapter |
 | Measured agent improvement | MANUAL EVIDENCE REQUIRED | release candidate | Before/change/fresh-rerun records absent |
 | Authenticated exact approval | PASS — automated and controlled integration | current branch | Exact digest consent, owner checks, replay rejection and zero pre-approval writes are covered by approval tests and [security evidence](evidence/security/2026-12-02/auth-seams.md) |
@@ -45,7 +45,7 @@ whether the linked proof is sufficient.
 | Two-user isolation and credential lifecycle | PASS — controlled verification; hosted two-user proof pending | 2026-12-02 evidence | [Auth seam record](evidence/security/2026-12-02/auth-seams.md) covers cross-user denial, rotation and logout using synthetic providers |
 | Shared vertical workflow | PASS — automated verification | current branch | Workflow and conformance suites; [Milestone 1 deployment](HW3_DEPLOYMENT.md) |
 | Alternate Team 6 storage package | PASS — automated verification; hosted evidence required | current branch | Controlled package/workflow tests pass; real S3 and same-image swap remain unretained in [storage evidence](STORAGE.md) |
-| Deployed product and exact release trace | PENDING FINAL RELEASE EVIDENCE | final release | Delivery triggers from `hw3-ms2-submission`; quality gates and immutable artifact build pass, but the Render deploy is not yet successful |
+| Deployed product and exact release trace | PASS — exact-commit Delivery | `ff31fd4cef06a8d61669afc93893f985ac6c95ca` | [Release-candidate record](evidence/release/2026-12-02/README.md): one digest, both Render deploy IDs, agent health, Calendar CRUD smoke and cleanup |
 | Deployed end-to-end telemetry correlation | MANUAL EVIDENCE REQUIRED | future release | Existing capture is local or historical HW2 |
 | Load/capacity test | MANUAL EVIDENCE REQUIRED | future release | No Milestone 2 load record |
 | Delivered alert lifecycle | MANUAL EVIDENCE REQUIRED | future release | HW2 delivery screenshots/timestamps not retained |
@@ -55,11 +55,12 @@ whether the linked proof is sufficient.
 | External-user onboarding | MANUAL EVIDENCE REQUIRED | release candidate | No uncoached outside-user record |
 | Cost record | PASS — team-observed charge recorded | 2026-12-02 | [Operations cost record](OPERATIONS.md#milestone-2-cost-record); exact metered usage was not retained |
 | Dated teardown plan | PASS — review date recorded | 2026-12-16 | [Operations teardown plan](OPERATIONS.md#resource-retention-and-teardown) |
-| Internal/external review record | MANUAL EVIDENCE REQUIRED | release candidate | Retain comments, responses, and resolving SHA |
+| External Team 6 design review | PASS | current design | [Faisal's substantive review and implemented responses](DESIGN.md#external-design-review--faisal-team-6) |
+| Internal release review record | MANUAL EVIDENCE REQUIRED | release candidate | Retain reviewer comments, responses, and resolving SHA |
 | Extra credit: second interface (CLI) | PASS — automated and local-process verification | branch `hw3-ms2-extra-credits` | [second-interface.md](evidence/extra-credit/second-interface.md) |
 | Extra credit: usage statistics page | PASS — automated verification; deployed screenshot pending | branch `hw3-ms2-extra-credits` | [usage-statistics.md](evidence/extra-credit/usage-statistics.md) |
 | Extra credit: agent manages our own work | PASS — team member reported completed provider outcomes | 2026-12-02 | [agent-manages-own-work.md](evidence/extra-credit/agent-manages-own-work.md); independent provider inspection was not retained |
-| GitHub Release | PENDING | future exact SHA/tag | Release owner performs after all gates pass |
+| GitHub Release | PENDING | exact tag not created | Release owner performs only after the remaining required evidence and final exact-commit checks pass |
 
 ## Manual evidence required before submission
 
@@ -101,8 +102,12 @@ Save every record using [the evidence template](evidence/README.md).
 ### Exact release, deployment, and telemetry
 
 - **Owner:** release/infrastructure owner with an independent operator.
-- **Run:** exact-commit CI and Delivery; second unchanged configuration apply;
-  deployed S1/S2; one success, invalid input, and dependency failure.
+- **Completed:** exact-commit CI and Delivery, one immutable image deployed to
+  both Render services, agent health, real-provider Calendar CRUD smoke and
+  cleanup. See the [release-candidate record](evidence/release/2026-12-02/README.md).
+- **Still required:** second unchanged configuration apply; deployed S1/S2;
+  one success, invalid input, and dependency failure correlated through
+  telemetry.
 - **Retain:** SHA, tag, CI URL, image digest, Render deployment ID/time, URL,
   health/smoke/cleanup, no-change output, run/request/trace IDs, correlated UI →
   agent → API → provider telemetry, and operator walkthrough notes.
@@ -141,8 +146,15 @@ Save every record using [the evidence template](evidence/README.md).
 ## Release decision
 
 The implementation, agent integration, identity/approval boundary, durable
-storage paths, controlled evaluations, and extra-credit work are integrated.
-The repository is **not yet ready for a Milestone 2 GitHub Release** because the
-final Render Delivery and its exact release evidence have not succeeded. The
-release owner must retain the successful run, digest, deployment IDs, smoke and
-remaining hosted/manual evidence before tagging.
+storage paths, controlled evaluations, extra-credit work, and exact-commit
+Delivery are integrated. The Delivery blocker is closed: source revision
+`ff31fd4cef06a8d61669afc93893f985ac6c95ca` produced one immutable image,
+successfully deployed both Render services, passed agent health and the
+real-provider Calendar CRUD smoke, and confirmed cleanup.
+
+The repository is **not yet ready for the final Milestone 2 GitHub Release**.
+The ledger still lacks required retained evidence for the uncoached user
+exercise, measured production-model improvement, deployed telemetry walkthrough,
+load/capacity results, delivered alert lifecycle, failure recovery, backup
+restore, and internal review/onboarding. The release owner must close or
+explicitly scope those requirements against the course rubric before tagging.
