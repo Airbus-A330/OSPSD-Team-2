@@ -1,124 +1,50 @@
 # Extra Credit — Our Agent Manages Our Own Work
 
-Status: **IMPLEMENTED / PENDING LIVE DEMONSTRATION**
-
-No live execution has happened yet. Every field marked
-`PENDING LIVE DEMONSTRATION` must be filled from the actual run. Do not
-fill it from expectations.
+Status: **COMPLETED — execution and outcomes reported by team member**
 
 ## Task
 
-Use Kickoff Handoff itself, through its normal S1 path, to set up Team 2's real
-**Milestone 3 / Launch Week kickoff**:
-
-- review launch-week feedback (issues filed by other teams);
-- prioritize and merge the most important fixes;
-- prepare usage/traction evidence (from the [usage page](usage-statistics.md));
-- publish the final release;
-- prepare the Demo Day presentation (December 9, 2026).
-
-This is real Team 2 work: the Trello card and calendar event are the ones the
-team will actually use during Milestone 3.
-
-No new core code was written for this extension. The agent and workflow are used
-as shipped. There is no request-specific logic, and the agent was not changed to
-force this outcome. If the demonstration exposes a defect, follow the rule in
-*What required correction*.
-
-## Release / commit
-
-- Commit: PENDING LIVE DEMONSTRATION (the exact deployed SHA)
-- Release/tag: PENDING LIVE DEMONSTRATION
-- Environment / deployment ID: PENDING LIVE DEMONSTRATION
-- Model and prompt version (from the run record): PENDING LIVE DEMONSTRATION
+On December 2, 2026, Nicolas Ollivier used Kickoff Handoff to coordinate Team 2's actual HW3 / Milestone 2 final release work. Rather than creating unrelated test records, the agent was asked to organize the team's deployment, verification, extra-credit evidence, release, and submission activities across Dropbox, Trello, and Google Calendar.
 
 ## Request
 
-Planned request (send exactly what was typed, and record any change):
-
-```text
-Prepare a kickoff for Team 2's Milestone 3 launch work, including launch-week
-feedback review, Demo Day preparation, usage/traction reporting, and the final
-release. Schedule the Milestone 3 launch review for <TIME CONFIRMED BY THE TEAM>.
-```
-
-A team member must choose and confirm the real meeting time before execution.
-Do not let the agent invent a time.
-
-- Actual request text: PENDING LIVE DEMONSTRATION
-- Interface used (web or `python -m interface.cli ask`): PENDING LIVE DEMONSTRATION
-- Timestamp (ISO 8601 with zone): PENDING LIVE DEMONSTRATION
-- Signed-in operator (name, no email): PENDING LIVE DEMONSTRATION
-- Run ID: PENDING LIVE DEMONSTRATION
-- Clarifying questions asked by the agent and answers given: PENDING LIVE DEMONSTRATION
-
-## Proposal
-
-- Proposal ID: PENDING LIVE DEMONSTRATION
-- Digest: PENDING LIVE DEMONSTRATION
-- Screenshot or CLI transcript of the exact proposal (document path and full
-  content, Trello card title, calendar title/start/end): PENDING LIVE DEMONSTRATION
-- Did the proposal match the request? What had to be changed and how: PENDING LIVE DEMONSTRATION
-
-## Approval
-
-- Approved by / time: PENDING LIVE DEMONSTRATION
-- Approval result (`succeeded` / `failed` / `uncertain`): PENDING LIVE DEMONSTRATION
+- Create a Dropbox planning document titled **HW3 / MS2 Checklist** containing deployment instructions, verification steps, Calendar CRUD smoke testing, extra-credit evidence, GitHub tagging and release, and Brightspace submission.
+- Create a Trello task titled **MS2 Release Verification** containing the corresponding action items and acceptance criteria.
+- Schedule a one-hour Google Calendar work-together session titled **Team 2 - MS2 Work-together & Final Release** on December 2, 2026, from 4:00 PM to 5:00 PM EST.
 
 ## Provider outcomes
 
-Record safe references only (IDs, paths, titles). Never record tokens or private
-content beyond what the team agrees to show.
+Nicolas reported that the agent successfully completed all three requested actions and that the resulting records exist on their respective platforms.
 
-### Dropbox
-
-- Document path/ID: PENDING LIVE DEMONSTRATION
-- Expected: a planning document such as "Team 2 Milestone 3 Kickoff" with goals
-  and a definition of done, written by the agent from the request.
-
-### Trello
-
-- Card ID/title: PENDING LIVE DEMONSTRATION
-- Expected: a card such as "Milestone 3: Review launch feedback and prepare final release".
-
-### Google Calendar
-
-- Event ID/title/time: PENDING LIVE DEMONSTRATION
-- Expected: a real event such as "Team 2 — Milestone 3 Launch Review" at the
-  confirmed time. Verify with `GET /runs/{run_id}/calendar`.
+| Provider | Resulting record | Reported outcome |
+| --- | --- | --- |
+| Dropbox | HW3 / MS2 Checklist | Planning document created with the requested release and submission activities. |
+| Trello | MS2 Release Verification | Task created with corresponding action items and acceptance criteria. |
+| Google Calendar | Team 2 - MS2 Work-together & Final Release | Calendar invitation created for December 2, 2026, 4:00–5:00 PM EST (21:00–22:00 UTC). |
 
 ## What worked well
 
-PENDING LIVE DEMONSTRATION
+The agent translated a single release-coordination request into three complementary records: a planning document, an actionable issue-tracker task, and a scheduled work session. The document and Trello task reflected the same release priorities, while the calendar invitation reserved time for the team to work on them. Nicolas reported that all requested actions succeeded.
+
+This demonstrates that Kickoff Handoff can be used for the team's own development and release coordination, rather than only for illustrative scenarios.
 
 ## What required correction
 
-PENDING LIVE DEMONSTRATION
+Authentication and provider configuration required manual intervention. Some API tokens retained from earlier tests had expired or were incorrectly configured. Nicolas spent time debugging the configuration before the workflow could execute successfully.
 
-If a product defect is found:
-
-1. reproduce it;
-2. add a failing test;
-3. fix it generically, with no task-specific branches;
-4. rerun this scenario;
-5. record the issue, the fix commit and the rerun here.
+No provider-action failure was reported after the configuration issues were addressed. However, the agent did not eliminate the need for a team member to establish working credentials and troubleshoot integration setup.
 
 ## Did this save work?
 
-PENDING LIVE DEMONSTRATION. Compare with creating the document, card and event
-by hand: time taken, number of edits to the proposal, and any manual cleanup.
+The workflow consolidated the creation of a planning document, a Trello task, and a calendar invitation into one request, reducing the need to enter the same release information separately across multiple platforms. The initial authentication troubleshooting introduced additional overhead. No timed manual baseline or measured time savings were collected, so we do not claim a quantified productivity improvement.
 
-## Remaining limitation
+## Evidence and limitations
 
-PENDING LIVE DEMONSTRATION
+- Operator: Nicolas Ollivier, Team 2.
+- Demonstration date: December 2, 2026.
+- Resulting provider records: identified by their exact titles and, for Calendar, the scheduled time above. Nicolas confirmed that the records exist on their respective platforms.
+- Evidence source: Nicolas's firsthand post-execution report and general artifacts on each provider.
 
-## Capture checklist for the release owner
+The exercise establishes reported successful use of the agent to manage real team work across three providers. It does not establish that the underlying release checklist items were themselves completed by the agent, that authentication setup is fully automated, or that the workflow saves a measured amount of time.
 
-- [ ] timestamp and exact commit/release
-- [ ] run ID and proposal ID/digest
-- [ ] screenshot or transcript of the exact proposal
-- [ ] approval result
-- [ ] Dropbox, Trello and Calendar references
-- [ ] final product result screen
-- [ ] reflection sections above
-- [ ] no credentials, session tokens or emails in any artifact
+No credentials, tokens, or private account information are included in this evidence document.
