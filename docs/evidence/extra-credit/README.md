@@ -1,8 +1,8 @@
 # Extra credit evidence (HW3 Milestone 2)
 
 Base commit: `ba66a0c886d8bef6eb658b88ebca81ea872ce8dc` (`hw3-ms2-submission`)
-Implementation branch: `hw3-ms2-extra-credits`; implementation commit PENDING
-(record the SHA and CI run after the change is committed and pushed)
+Implementation branch: `hw3-ms2-extra-credits`; implementation commit `2500ea0675ad94c076d3d8abae4c8a7ec257fff2`
+(record the exact-commit CI run once it completes)
 
 | Extension | Status | Record |
 | --- | --- | --- |
@@ -23,7 +23,7 @@ Verification on 2026-12-02 (local Windows, `uv run --locked`):
 
 ## Remaining live steps
 
-1. Commit, push and retain the exact-commit CI run; fill in the commit fields.
+1. Retain the exact-commit CI run for the PR and record it here.
 2. Deploy, then capture a screenshot of `/usage` and record real launch-week counts at Demo Day.
 3. Run the real Team 2 Milestone 3 kickoff through the product, ideally once
    via the CLI. Then complete [agent-manages-own-work.md](agent-manages-own-work.md).

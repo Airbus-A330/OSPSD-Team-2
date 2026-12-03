@@ -2,7 +2,7 @@
 
 Date/time: 2026-12-02 (local implementation verification)
 Performed by: implementation pass on branch `hw3-ms2-extra-credits`
-Commit: base `ba66a0c886d8bef6eb658b88ebca81ea872ce8dc`; implementation commit PENDING (record the SHA after the change is committed)
+Commit: base `ba66a0c886d8bef6eb658b88ebca81ea872ce8dc`; implementation commit `2500ea0675ad94c076d3d8abae4c8a7ec257fff2`
 Release/tag: NOT APPLICABLE
 Environment: local (Windows 11, Python 3.12 via `uv`) and controlled pytest stacks
 Deployment ID: NOT APPLICABLE
