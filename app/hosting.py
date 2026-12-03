@@ -14,6 +14,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from google.oauth2.credentials import Credentials
 from starlette.responses import JSONResponse
+from starlette.routing import Route
 
 from app.database import DATABASE_ERRORS, Postgres, transaction
 from app.connection_http import authorization_return_url
@@ -176,8 +177,10 @@ def create_hosted_app() -> FastAPI:
 
         interface = create_environment_app()
         for path in ("/", "/usage", "/static/{path:path}"):
-            application.add_route(path, interface, methods=["GET", "HEAD"])
-        application.add_route("/action", interface, methods=["POST"])
+            application.router.routes.append(
+                Route(path, interface, methods=["GET", "HEAD"])
+            )
+        application.router.routes.append(Route("/action", interface, methods=["POST"]))
 
     return application
 
