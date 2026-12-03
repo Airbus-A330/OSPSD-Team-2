@@ -25,6 +25,7 @@ from app.identity import IdentityStore
 from app.main import create_app
 from app.oauth_state import OAuthStateStore
 from app.provider_connections import ProviderConnection, ProviderConnectionStore
+from app.usage_stats import usage_summary
 from tests.agent.conftest import ControlledApi
 from tests.agent.test_tools import KICKOFF_ARGUMENTS
 
@@ -148,6 +149,53 @@ def test_run_ownership_and_cancellation_survive_reopen(target):
     assert reopened.is_cancelled("run") and reopened.owns_run("run", "owner")
     assert not reopened.owns_run("run", "other")
     assert reopened.load("run").cancelled
+
+
+def test_usage_timestamps_migrate_and_aggregate_on_postgres(target):
+    with psycopg.connect(target.url, autocommit=True) as db:
+        # Tables as created before usage timestamps existed.
+        db.execute(
+            "CREATE TABLE agent_run_owners (run_id TEXT PRIMARY KEY, owner TEXT NOT NULL)"
+        )
+        db.execute("INSERT INTO agent_run_owners VALUES ('legacy', 'owner')")
+    now = 1_796_000_000.25
+    runs = SQLiteRunStore(target, clock=lambda: now - 60)
+    approvals = ApprovalStore(target)
+    run = StoredRun(request=AgentRequest(goal="usage"))
+    assert runs.save_owned("run", run, "owner", "conversation", existing=False)
+    action = ExactAction(
+        tool="kickoff",
+        method="POST",
+        target="/kickoff",
+        connection_id="rev",
+        changes={},
+    )
+    proposal = approvals.propose("owner", "run", action, now=now - 50, expires=now + 60)
+    approvals.approve("owner", proposal, action.digest(), now=now - 40)
+    approvals.claim("owner", proposal, action, now=now - 40)
+    approvals.finish("owner", proposal, state="succeeded", outcome={})
+
+    summary = usage_summary(
+        SQLiteRunStore(target), ApprovalStore(target), now=now, days=1
+    )
+
+    assert runs.owns_run("legacy", "owner")
+    assert runs.run_activity(0) == [("run", "owner", now - 60)]
+    assert (summary.requests, summary.approved_changes) == (1, 1)
+    assert summary.active_users_last_5_minutes == 1
+    with psycopg.connect(target.url) as db:
+        types = dict(
+            db.execute(
+                "SELECT table_name || '.' || column_name, data_type "
+                "FROM information_schema.columns WHERE column_name IN "
+                "('created_at', 'decided_at') AND table_schema = current_schema()"
+            ).fetchall()
+        )
+    assert types == {
+        "agent_conversations.created_at": "double precision",
+        "agent_run_owners.created_at": "double precision",
+        "exact_approvals.decided_at": "double precision",
+    }
 
 
 def test_api_session_and_agent_run_visible_across_service_boundaries(

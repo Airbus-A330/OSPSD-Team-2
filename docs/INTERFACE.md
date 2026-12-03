@@ -63,6 +63,103 @@ screens. Its sign-in button does not authenticate a real user, and its proposal
 buttons do not establish backend-enforced approval. Final sign-in instructions
 must be updated when Dorien's account contract is integrated.
 
+## Terminal Interface
+
+`interface/cli.py` is a second, terminal client for the same product. It is a
+presentation layer over the same `HTTPAccountClient` and `HTTPAgentClient` the
+web interface uses, composed by the same `session_agent_client` helper. It
+calls only existing API and agent-service endpoints. It needed no API change
+and holds no provider credentials, database access or approval state of its own.
+
+**Setup.** Run `uv sync --locked` from the repository root. Point the CLI at the
+services with the same settings as the web interface:
+
+| Setting | Default |
+| --- | --- |
+| `INTERFACE_API_URL` | `http://127.0.0.1:8000` (remote URLs must use HTTPS) |
+| `INTERFACE_AGENT_URL` | `http://127.0.0.1:8001` (remote URLs must use HTTPS) |
+| `TEAM2_SESSION_TOKEN` | none. Without it, every command except `status` and `--help` stops with "Authentication required" |
+
+**Session.** The CLI does not sign you in itself; it reuses a Team 2 session that
+was already issued. Sign in with Google on the web interface, then copy
+the value of the `team2_session` cookie from your browser's developer tools
+(Application/Storage → Cookies). That value is your one-hour application session.
+Treat it like a password: enter it without leaving it in shell history, never
+commit it, and sign out on the web page to revoke it.
+
+```bash
+read -rs TEAM2_SESSION_TOKEN && export TEAM2_SESSION_TOKEN   # bash/zsh
+```
+
+```powershell
+$env:TEAM2_SESSION_TOKEN = Read-Host -MaskInput "Team 2 session"   # PowerShell 7
+```
+
+**Commands.**
+
+```bash
+uv run --locked python -m interface.cli status
+uv run --locked python -m interface.cli ask "Prepare a kickoff for our Milestone 3 launch work"
+uv run --locked python -m interface.cli ask "Use Friday at 3pm instead" --continue <RUN_ID>
+uv run --locked python -m interface.cli run <RUN_ID>
+uv run --locked python -m interface.cli approve <RUN_ID> --digest <DIGEST>
+uv run --locked python -m interface.cli reject <RUN_ID>
+uv run --locked python -m interface.cli usage
+```
+
+`status` shows whether you are signed in and whether Calendar, Dropbox and Trello
+are connected, disconnected or need attention. `ask` sends a request to the
+agent and prints the run ID, status, the agent's message and, when a change is
+proposed, the exact changes and the proposal digest. `run` re-reads the
+recorded state of a run: proposal, approval status and confirmed outcomes.
+It never reruns the agent or a provider operation.
+
+**Approval.** `approve` requires the 64-character digest that `ask` or `run`
+printed, so you approve only what you reviewed. The CLI re-reads the
+authoritative proposal from the API. It then sends approval and execution only
+if that proposal is still pending, is registered with the approval API, and still
+has exactly that digest. Otherwise it stops and tells you to review the run
+again. The API still enforces owner, digest, expiry, connection set and
+single execution independently. `reject` uses the existing cancellation path.
+It does not undo work that already completed.
+
+**Errors.** The CLI prints short, actionable messages:
+
+- Authentication required.
+- Run not found; it may belong to another user.
+- The proposal changed; review it again.
+- A provider may need to be reconnected.
+- The operation is uncertain; do not retry automatically.
+
+It never prints tokens, stack traces or raw service responses. Proposal text is
+shown with terminal control and bidirectional-override characters escaped so
+model or provider text cannot disguise what you approve.
+
+**Limitations.** Each `ask` starts a new conversation unless `--continue` is
+given. Like the web client, it sends the conversation ID but no message history.
+The CLI cannot sign in or connect providers; use the web interface for that.
+It is a local client, not a deployed service.
+
+## Usage Statistics Page
+
+Open **/usage** on the web interface (also linked as **Usage** in the header)
+after signing in. The terminal equivalent is `python -m interface.cli usage`.
+Both read `GET /usage/summary` from the API with your session and show:
+
+- **Requests**, **Approved Changes** and **Approved Change Rate**: accepted agent
+  requests in the window, and those whose exact proposal was explicitly approved
+  and confirmed `succeeded` by the API.
+- **Active Users — Last 5 Minutes**: distinct signed-in people who submitted a
+  request or approved a proposal in the previous five minutes.
+- **Sessions Over Time**: agent conversations started per UTC date.
+
+With no recorded activity the page says *No product usage has been recorded
+yet.* It never shows sample data. Only counts are displayed. There are no names,
+emails, requests, proposals or provider content. Any signed-in user can see
+these aggregate counts; there is no separate administrator role. Definitions,
+storage and limitations are in the
+[usage statistics record](evidence/extra-credit/usage-statistics.md).
+
 ## Operator setup
 
 Follow the repository [setup](../README.md#3-install-python-and-locked-dependencies),

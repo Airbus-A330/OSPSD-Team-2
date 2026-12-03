@@ -21,7 +21,7 @@ from starlette.responses import Response
 
 from app.workflows import ProjectKickoffRequest
 from interface.account_client import HTTPAccountClient
-from interface.agent_client import HTTPAgentClient
+from interface.agent_client import HTTPAgentClient, session_agent_client
 from interface.clients import (
     AccountClient,
     AccountView,
@@ -186,6 +186,29 @@ def create_app(
             max_age=1800,
         )
         return response
+
+    @application.get("/usage", response_class=HTMLResponse)
+    async def usage(request: Request) -> HTMLResponse:
+        """Render aggregate usage read through the signed-in session's API client."""
+        view, message = None, ""
+        try:
+            _, session = session_for(request)
+        except HTTPException:
+            session = None
+            message = "Open the start page and sign in to view usage."
+        if session is not None and session.account is None:
+            message = "Account sign-in is not connected in this environment."
+        elif session is not None and session.account is not None:
+            try:
+                view = await session.account.usage()
+            except httpx.HTTPError:
+                message = "Usage statistics are unavailable right now. Try again later."
+            else:
+                if view is None:
+                    message = "Sign in on the start page to view usage."
+        return HTMLResponse(
+            templates.get_template("usage.html").render(usage=view, message=message)
+        )
 
     @application.post("/action")
     async def action(request: Request) -> RedirectResponse:
@@ -487,16 +510,7 @@ def create_environment_app() -> FastAPI:
     ) -> tuple[WorkflowClient, AgentClient | None, AccountClient | None]:
         account = HTTPAccountClient(api_url, token=token)
         workflow = HTTPWorkflowClient(api_url, account.session_token)
-        agent = (
-            HTTPAgentClient(
-                agent_url,
-                account.session_token,
-                approval_url=api_url.rstrip("/") + "/approved",
-                connection_set=account.connection_set,
-            )
-            if agent_url
-            else None
-        )
+        agent = session_agent_client(agent_url, api_url, account) if agent_url else None
         return workflow, agent, account
 
     return create_app(

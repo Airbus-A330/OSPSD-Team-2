@@ -1,7 +1,16 @@
 """Durable run storage used by the agent service."""
 
-from app.database import Connection, Target, Lock, transaction, initialize_schema
+from app.database import (
+    Connection,
+    Target,
+    Lock,
+    add_timestamp_column,
+    initialize_schema,
+    transaction,
+)
+from collections.abc import Callable
 import sqlite3
+import time
 from typing import Protocol
 
 from agent_service.contracts import StoredRun
@@ -41,10 +50,18 @@ class RunStore(Protocol):
 
 
 class SQLiteRunStore:
-    """Durable run store for SQLite paths or the shared PostgreSQL target."""
+    """Durable run store for SQLite paths or the shared PostgreSQL target.
 
-    def __init__(self, database_path: Target) -> None:
+    Owned conversations and runs record when they were accepted so the API can
+    report aggregate usage. Rows created before that column existed keep a NULL
+    time and are excluded from time-windowed usage rather than guessed.
+    """
+
+    def __init__(
+        self, database_path: Target, *, clock: Callable[[], float] = time.time
+    ) -> None:
         self._database_path = database_path
+        self._clock = clock
         initialize_schema(database_path, self._schema)
 
     @staticmethod
@@ -65,6 +82,8 @@ class SQLiteRunStore:
         connection.execute(
             "CREATE TABLE IF NOT EXISTS agent_run_owners (run_id TEXT PRIMARY KEY, owner TEXT NOT NULL)"
         )
+        for table in ("agent_conversations", "agent_run_owners"):
+            add_timestamp_column(connection, table, "created_at")
         if not isinstance(connection, sqlite3.Connection):
             return
         columns = {
@@ -113,6 +132,7 @@ class SQLiteRunStore:
                 "SELECT owner FROM agent_conversations WHERE conversation_id = $1",
                 (conversation_id,),
             ).fetchone()
+            now = self._clock()
             if existing:
                 if row is None or row[0] != owner:
                     return False
@@ -120,17 +140,39 @@ class SQLiteRunStore:
                 return False
             else:
                 connection.execute(
-                    "INSERT INTO agent_conversations VALUES ($1, $2)",
-                    (conversation_id, owner),
+                    "INSERT INTO agent_conversations (conversation_id, owner, created_at) "
+                    "VALUES ($1, $2, $3)",
+                    (conversation_id, owner, now),
                 )
             connection.execute(
                 "INSERT INTO agent_runs (run_id, payload, cancelled) VALUES ($1, $2, $3)",
                 (run_id, run.model_dump_json(), int(run.cancelled)),
             )
             connection.execute(
-                "INSERT INTO agent_run_owners VALUES ($1, $2)", (run_id, owner)
+                "INSERT INTO agent_run_owners (run_id, owner, created_at) "
+                "VALUES ($1, $2, $3)",
+                (run_id, owner, now),
             )
         return True
+
+    def conversation_starts(self, since: float) -> list[float]:
+        """Return creation times of owned conversations started at or after ``since``."""
+        with transaction(self._database_path) as connection:
+            rows = connection.execute(
+                "SELECT created_at FROM agent_conversations WHERE created_at >= $1",
+                (since,),
+            ).fetchall()
+        return [float(row[0]) for row in rows]
+
+    def run_activity(self, since: float) -> list[tuple[str, str, float]]:
+        """Return ``(run_id, owner, created_at)`` for owned runs accepted since then."""
+        with transaction(self._database_path) as connection:
+            rows = connection.execute(
+                "SELECT run_id, owner, created_at FROM agent_run_owners "
+                "WHERE created_at >= $1",
+                (since,),
+            ).fetchall()
+        return [(str(row[0]), str(row[1]), float(row[2])) for row in rows]
 
     def owns_run(self, run_id: str, owner: str) -> bool:
         """Deny access to legacy unowned runs and other users' runs."""

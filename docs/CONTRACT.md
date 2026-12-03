@@ -54,6 +54,26 @@ authenticated owner's stored kickoff outcome using that owner's connection.
 Another user's run returns 404. A missing reference returns 409; a disconnected
 or attention-state Calendar connection returns 503 with reconnect guidance.
 
+`GET /usage/summary?days=N` (extra credit) returns aggregate product usage for
+the `N` UTC dates ending now (default 14, allowed 1–90; other values return
+400 `invalid_input`). Any authenticated user may read it; missing or invalid
+sessions return 401, and an API without the approval store and agent run store
+returns 503. The response contains only counts:
+
+```json
+{
+  "window": {"start": "2026-12-02T00:00:00Z", "end": "2026-12-03T12:00:00Z"},
+  "sessions_over_time": [{"date": "2026-12-02", "sessions": 0}],
+  "requests": 0,
+  "approved_changes": 0,
+  "approved_change_rate": null,
+  "active_users_last_5_minutes": 0
+}
+```
+
+`approved_change_rate` is `null` when there are no requests. Metric definitions
+are in the [usage statistics record](evidence/extra-credit/usage-statistics.md).
+
 ### Retrieve Event
 
 **Purpose**

@@ -19,6 +19,7 @@ from interface.clients import (
     Decision,
     Proposal,
     ProposedChange,
+    UsageView,
 )
 
 FORM = {
@@ -146,9 +147,13 @@ class FakeAccount:
         self.actions: list[tuple[str, str]] = []
         self.token = token
         self.view = AccountView(bool(token), "Test account")
+        self.usage_view: UsageView | None = None
 
     async def status(self) -> AccountView:
         return self.view
+
+    async def usage(self) -> UsageView | None:
+        return self.usage_view if self.token else None
 
     def session_token(self) -> str:
         return self.token

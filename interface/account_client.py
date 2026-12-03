@@ -3,9 +3,14 @@
 from urllib.parse import quote, urlsplit
 
 import httpx
-from pydantic import BaseModel, ConfigDict, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, ValidationError
 
-from interface.clients import AccountView, ConnectionView, validate_service_url
+from interface.clients import (
+    AccountView,
+    ConnectionView,
+    UsageView,
+    validate_service_url,
+)
 
 PROVIDER_LABELS = {
     "calendar": "Calendar",
@@ -40,6 +45,31 @@ class _AuthorizationResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     authorization_url: StrictStr
+
+
+class _UsageWindow(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    start: StrictStr
+    end: StrictStr
+
+
+class _DailySessions(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    date: StrictStr
+    sessions: StrictInt = Field(ge=0)
+
+
+class _UsageResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    window: _UsageWindow
+    sessions_over_time: list[_DailySessions]
+    requests: StrictInt = Field(ge=0)
+    approved_changes: StrictInt = Field(ge=0)
+    approved_change_rate: float | None = Field(ge=0, le=1)
+    active_users_last_5_minutes: StrictInt = Field(ge=0)
 
 
 class HTTPAccountClient:
@@ -108,6 +138,29 @@ class HTTPAccountClient:
                     ConnectionView(provider, "connected", f"{label} is connected.")
                 )
         return AccountView(True, "Google account", tuple(connections))
+
+    async def usage(self) -> UsageView | None:
+        """Read aggregate usage counts, or ``None`` when not signed in."""
+        if not self._token:
+            return None
+        response = await self._request("GET", "/usage/summary", allow_unauthorized=True)
+        if response.status_code == 401:
+            return None
+        try:
+            payload = _UsageResponse.model_validate(response.json())
+        except (ValueError, ValidationError):
+            raise httpx.DecodingError(
+                "Usage service returned an invalid response", request=response.request
+            ) from None
+        return UsageView(
+            payload.window.start,
+            payload.window.end,
+            tuple((day.date, day.sessions) for day in payload.sessions_over_time),
+            payload.requests,
+            payload.approved_changes,
+            payload.approved_change_rate,
+            payload.active_users_last_5_minutes,
+        )
 
     async def authorize(self, provider: str) -> str:
         """Start provider authorization and return its HTTPS destination."""

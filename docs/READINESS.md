@@ -56,6 +56,9 @@ whether the linked proof is sufficient.
 | Cost record | MANUAL EVIDENCE REQUIRED | release candidate | Model/telemetry/hosting usage not yet measured |
 | Dated teardown plan | MANUAL EVIDENCE REQUIRED | before release | Owners must approve actual dates |
 | Internal/external review record | MANUAL EVIDENCE REQUIRED | release candidate | Retain comments, responses, and resolving SHA |
+| Extra credit: second interface (CLI) | PASS — automated and local-process verification | branch `hw3-ms2-extra-credits` | [second-interface.md](evidence/extra-credit/second-interface.md) |
+| Extra credit: usage statistics page | PASS — automated verification; deployed screenshot pending | branch `hw3-ms2-extra-credits` | [usage-statistics.md](evidence/extra-credit/usage-statistics.md) |
+| Extra credit: agent manages our own work | MANUAL EVIDENCE REQUIRED | future release | [agent-manages-own-work.md](evidence/extra-credit/agent-manages-own-work.md) |
 | GitHub Release | PENDING | future exact SHA/tag | Release owner performs after all gates pass |
 
 ## Manual evidence required before submission
