@@ -444,3 +444,27 @@ def test_hosted_ms2_configuration_builds_real_stores(
         assert response.json() == {"status": "not_ready" if missing else "ready"}
         assert client.get("/healthz").json() == {"status": "alive"}
         assert secret not in caplog.text + response.text
+
+
+def test_web_role_serves_ui_and_api_on_one_origin(monkeypatch, tmp_path):
+    monkeypatch.setenv("IDENTITY_DATABASE", str(tmp_path / "identity.sqlite"))
+    host = "ospsd-team-2-5ogi.onrender.com"
+    monkeypatch.setenv("SERVICE_ROLE", "web")
+    monkeypatch.setenv("INTERFACE_ALLOWED_HOSTS", host)
+    monkeypatch.setenv("INTERFACE_API_URL", f"https://{host}")
+    monkeypatch.setenv("INTERFACE_SECURE_COOKIE", "1")
+    monkeypatch.setenv("GOOGLE_SIGNIN_CLIENT_ID", "example-web-client")
+    with TestClient(create_hosted_app(), base_url=f"https://{host}") as client:
+        home = client.get("/")
+        assert home.status_code == 200
+        assert 'id="google-sign-in"' in home.text
+        assert "example-web-client" in home.text
+        assert "Secure" in home.headers["set-cookie"]
+        assert client.get("/static/account.js").status_code == 200
+        assert client.get("/usage").status_code == 200
+        assert client.get("/healthz").json() == {"status": "alive"}
+        assert client.get("/readyz").json()["status"] in {"ready", "not_ready"}
+        assert client.get("/connections").status_code == 401
+        assert client.get("/usage/summary").status_code == 401
+        assert client.post("/action", data={"action": "sign_in"}).status_code == 403
+        assert client.get("/", headers={"Host": "other.example"}).status_code == 400

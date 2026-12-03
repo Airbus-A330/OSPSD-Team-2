@@ -170,6 +170,15 @@ def create_hosted_app() -> FastAPI:
             status_code=200 if is_ready else 503,
         )
 
+    if os.getenv("SERVICE_ROLE") == "web":
+        # Standalone API containers do not load UI settings or browser sessions.
+        from interface.web import create_environment_app
+
+        interface = create_environment_app()
+        for path in ("/", "/usage", "/static/{path:path}"):
+            application.add_route(path, interface, methods=["GET", "HEAD"])
+        application.add_route("/action", interface, methods=["POST"])
+
     return application
 
 

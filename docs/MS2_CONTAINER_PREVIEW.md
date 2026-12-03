@@ -10,6 +10,7 @@ an authentication control; do not expose preview services to the Internet.
 | Role | Entrypoint | Container health probe |
 | --- | --- | --- |
 | api | `app.hosting:app` | `/readyz` |
+| web | `app.hosting:app` (UI and API) | `/readyz` |
 | agent | `agent_service.main:app` | `/healthz` |
 | ui | `interface.web:app` | `/` (renders the real template) |
 

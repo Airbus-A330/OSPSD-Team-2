@@ -29,17 +29,18 @@ def test_same_digest_produces_identical_configuration():
     assert "__IMAGE_DIGEST_REF__" not in first
 
 
-def test_three_free_services_share_one_managed_database():
+def test_web_and_agent_share_one_managed_database():
     rendered = render_blueprint("ghcr.io/team/calendar@sha256:" + "a" * 64)
     # Schema validation is separate; guard the cost/storage choice here.
     assert "    plan: free\n" in rendered
     assert "disk:" not in rendered
     assert rendered.count("property: connectionString") == 2
-    assert rendered.count("type: web") == 3
-    assert rendered.count("plan: free") == 4
-    assert "DATABASE_URL" not in rendered.split("name: ospsd-team-2-ui")[1]
+    assert rendered.count("type: web") == 2
+    assert rendered.count("plan: free") == 3
+    assert "value: web" in rendered
+    assert "INTERFACE_SECURE_COOKIE" in rendered.split("name: ospsd-team-2-agent")[0]
     assert "IDENTITY_DATABASE" not in rendered
-    assert rendered.count("ghcr.io/team/calendar@sha256:") == 3
+    assert rendered.count("ghcr.io/team/calendar@sha256:") == 2
     assert "    healthCheckPath: /readyz\n" in rendered
 
 
