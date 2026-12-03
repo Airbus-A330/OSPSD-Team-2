@@ -466,6 +466,69 @@ def test_delivery_records_success_only_after_smoke_and_cleanup(
         assert private not in retained + captured.out + captured.err
 
 
+def test_agent_delivery_uses_same_digest_and_requires_health(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from scripts import deploy_render
+
+    evidence = tmp_path / "agent-delivery.json"
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "deploy",
+            "--image",
+            IMAGE,
+            "--health-path",
+            "/healthz",
+            "--evidence",
+            str(evidence),
+        ],
+    )
+    for name, value in {
+        "RENDER_SERVICE_ID": "srv-agent",
+        "RENDER_API_KEY": "private-render-token",
+        "CALENDAR_BASE_URL": "https://agent.example",
+    }.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.delenv("CALENDAR_API_TOKEN", raising=False)
+    original_client = httpx.Client
+    submitted: list[str] = []
+
+    def render_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/services/srv-agent":
+            return httpx.Response(
+                200, json={"serviceDetails": {"url": "https://agent.example"}}
+            )
+        if request.method == "POST":
+            submitted.append(json.loads(request.content)["imageUrl"])
+            return httpx.Response(201, json={"id": "dep-agent"})
+        return httpx.Response(200, json={"status": "live"})
+
+    def client_factory(**kwargs: object) -> httpx.Client:
+        base_url = str(kwargs["base_url"])
+        transport = (
+            httpx.MockTransport(render_handler)
+            if base_url == "https://api.render.com"
+            else httpx.MockTransport(
+                lambda request: httpx.Response(
+                    200 if request.url.path == "/healthz" else 404
+                )
+            )
+        )
+        return original_client(base_url=base_url, transport=transport)
+
+    monkeypatch.setattr(deploy_render.httpx, "Client", client_factory)
+    main()
+    result = json.loads(evidence.read_text())
+    assert submitted and submitted[0].endswith("@" + IMAGE.split("@")[1])
+    assert result["image"] == IMAGE
+    assert result["deploy_id"] == "dep-agent"
+    assert result["deploy_status"] == "live"
+    assert result["health"] == "passed"
+    assert result["smoke"] == result["cleanup"] == "not_applicable"
+    assert result["outcome"] == "successful"
+
+
 @pytest.mark.parametrize(
     "failure", ["denied", "fallback", "timeout", "terminal", "unknown", "poll_deadline"]
 )

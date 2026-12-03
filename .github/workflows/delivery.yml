@@ -107,6 +107,15 @@ jobs:
         with:
           version: '0.12.17'
       - run: uv sync --locked
+      - name: Deploy exact digest to agent and require health
+        env:
+          IMAGE: ${{ needs.artifact.outputs.image }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_SERVICE_ID: ${{ vars.RENDER_AGENT_SERVICE_ID }}
+          CALENDAR_BASE_URL: ${{ vars.AGENT_BASE_URL }}
+        run: >-
+          uv run --locked python -m scripts.deploy_render --image "$IMAGE"
+          --health-path /healthz --evidence agent-delivery.json
       - name: Deploy exact digest and require real-provider smoke plus cleanup
         env:
           IMAGE: ${{ needs.artifact.outputs.image }}
@@ -123,5 +132,7 @@ jobs:
           path: |
             delivery.json
             delivery.yaml
+            agent-delivery.json
+            agent-delivery.yaml
           retention-days: 90
           if-no-files-found: error

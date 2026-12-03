@@ -178,6 +178,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--image", required=True)
     parser.add_argument("--evidence", type=Path, default=Path("delivery.json"))
+    parser.add_argument(
+        "--health-path",
+        choices=("/healthz",),
+        help="Verify a non-API service health endpoint instead of Calendar CRUD",
+    )
     args = parser.parse_args()
     report: dict[str, object] = {
         "workflow_sha": os.getenv("GITHUB_SHA", "local"),
@@ -210,14 +215,15 @@ def main() -> None:
             "Expected an HTTPS service origin",
         )
         render_token = os.environ["RENDER_API_KEY"]
-        calendar_token = os.environ["CALENDAR_API_TOKEN"]
+        calendar_token = os.environ.get("CALENDAR_API_TOKEN", "")
         require(bool(render_token.strip()), "Missing Render credential")
-        require(
-            len(calendar_token) >= 32
-            and calendar_token.isascii()
-            and not any(character.isspace() for character in calendar_token),
-            "Invalid Calendar access credential",
-        )
+        if args.health_path is None:
+            require(
+                len(calendar_token) >= 32
+                and calendar_token.isascii()
+                and not any(character.isspace() for character in calendar_token),
+                "Invalid Calendar access credential",
+            )
         with httpx.Client(
             base_url="https://api.render.com",
             timeout=30,
@@ -227,24 +233,34 @@ def main() -> None:
             # Do not smoke a different healthy service and accidentally certify
             # a bad candidate. Require Render's canonical URL for this resource.
             _stage(report, "service_lookup")
-            service = render.get(f"/v1/services/{service_id}")
-            _response_status(report, service)
-            require(service.status_code == 200, "Render service lookup failed")
-            canonical_url = service.json()["serviceDetails"]["url"]
+            service_response = render.get(f"/v1/services/{service_id}")
+            _response_status(report, service_response)
+            require(service_response.status_code == 200, "Render service lookup failed")
+            canonical_url = service_response.json()["serviceDetails"]["url"]
             require(
                 isinstance(canonical_url, str)
                 and canonical_url.rstrip("/") == url.rstrip("/"),
                 "Smoke URL does not match the selected Render service",
             )
             deploy_image(render, service_id, args.image, report)
-        _stage(report, "calendar_smoke")
-        with httpx.Client(
-            base_url=url,
-            timeout=30,
-            trust_env=False,
-            headers={"Authorization": "Bearer " + calendar_token},
-        ) as calendar:
-            smoke_calendar(calendar, report)
+        if args.health_path is not None:
+            _stage(report, "service_health")
+            with httpx.Client(base_url=url, timeout=30, trust_env=False) as service:
+                response = service.get(args.health_path)
+                _response_status(report, response)
+                require(response.status_code == 200, "Deployed service is not healthy")
+            report["health"] = "passed"
+            report["smoke"] = "not_applicable"
+            report["cleanup"] = "not_applicable"
+        else:
+            _stage(report, "calendar_smoke")
+            with httpx.Client(
+                base_url=url,
+                timeout=30,
+                trust_env=False,
+                headers={"Authorization": "Bearer " + calendar_token},
+            ) as calendar:
+                smoke_calendar(calendar, report)
         report["outcome"] = "successful"
         report["reconciliation_required"] = False
     except (

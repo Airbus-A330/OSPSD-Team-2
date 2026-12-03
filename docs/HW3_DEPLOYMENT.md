@@ -26,7 +26,17 @@ Startup logs identify unavailable capability names. `/healthz` reports process l
 
 The Managed Free PostgreSQL database is intended for this course launch/demo period. Render currently limits a free database to 30 days. Review its expiry against grading and the team's 2026-12-16 teardown review. Export any required backup and preserve the encryption key separately before expiry or teardown. [Render Free service limits](https://render.com/docs/free#free-render-postgres)
 
-For Delivery, set GitHub variables `RENDER_SERVICE_ID`, `CALENDAR_BASE_URL` and protected secrets `RENDER_API_KEY`, `MS2_SMOKE_SESSION_TOKEN`. Use a current application session for a dedicated smoke user with a connected disposable Calendar. The one-hour session and its connection must survive replacement of the API instance. Keep the session valid through deployment, CRUD and cleanup. A static MS1 application token cannot authenticate an MS2 user. Check `delivery.json` for image, deploy ID, platform status, failure stage and smoke/cleanup outcomes before tagging.
+For Delivery, set GitHub variables `RENDER_SERVICE_ID`, `CALENDAR_BASE_URL`,
+`RENDER_AGENT_SERVICE_ID`, and `AGENT_BASE_URL`, plus protected secrets
+`RENDER_API_KEY` and `MS2_SMOKE_SESSION_TOKEN`. Delivery deploys the same digest
+to the agent first, requires `/healthz`, then deploys the web/API role and runs
+Calendar CRUD with cleanup. Use a current application session for a dedicated
+smoke user with a connected disposable Calendar. The one-hour session and its
+connection must survive replacement of the API instance. Keep the session valid
+through deployment, CRUD and cleanup. A static MS1 application token cannot
+authenticate an MS2 user. Check both `agent-delivery.json` and `delivery.json`
+for image, deploy ID, platform status, failure stage and health/smoke outcomes
+before tagging.
 
 ## Historical Milestone 1 procedure and evidence
 
