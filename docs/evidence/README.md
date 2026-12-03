@@ -55,7 +55,7 @@ Never infer or fabricate a missing value. Use `NOT RETAINED` and add the item to
 | Historical hosted reliability | [`reliability-live/`](reliability-live/README.md) | HW2 API, Delivery, dashboard, and SLI evidence with stated limits |
 | Local reliability | [`reliability-local/`](reliability-local/README.md) | Local synthetic evidence |
 | Hosted-local telemetry | [`reliability-hosted-local/`](reliability-hosted-local/README.md) | Local OTLP capture using hosted entry point |
-| Extra credit | [`extra-credit/`](extra-credit/README.md) | CLI and usage page verification; EC2 live run pending |
+| Extra credit | [`extra-credit/`](extra-credit/README.md) | CLI and usage-page verification plus Nicolas's reported completed EC2 run |
 
 Create dated Milestone 2 records only when the corresponding execution occurs:
 
