@@ -10,6 +10,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictStr, ValidationError
 
 from app.workflows import WorkflowProgress
+from interface.account_client import HTTPAccountClient
 from interface.clients import (
     AgentView,
     Decision,
@@ -313,6 +314,27 @@ class HTTPAgentClient:
             proposal=proposal,
             available_decisions=decisions,
         )
+
+
+def session_agent_client(
+    agent_url: str,
+    api_url: str,
+    account: HTTPAccountClient,
+    *,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> HTTPAgentClient:
+    """Bind an agent client to one signed-in account's session and connections.
+
+    Every interface uses this so approval always goes through the API's
+    authoritative ``/approved`` routes with the account's current connection set.
+    """
+    return HTTPAgentClient(
+        agent_url,
+        account.session_token,
+        approval_url=api_url.rstrip("/") + "/approved",
+        connection_set=account.connection_set,
+        transport=transport,
+    )
 
 
 def _execution_view(run_id: str, record: dict[str, JsonValue]) -> AgentView | None:

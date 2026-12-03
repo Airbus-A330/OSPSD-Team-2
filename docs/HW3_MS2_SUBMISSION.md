@@ -20,3 +20,28 @@ retained record. Before Brightspace submission, add the exact GitHub Release and
 commit, deployed product and getting-started page, reproducible tests, real-model
 and safety evaluations, and operational evidence. Verify that course staff can
 open each intended link and sign in as ordinary users.
+
+## Extra Credits Claimed
+
+Summary and verification status: [extra-credit evidence index](evidence/extra-credit/README.md).
+
+### Second Interface
+
+**IMPLEMENTED.** A terminal client (`interface/cli.py`) uses the same API and
+agent endpoints as the web interface. The API service did not change for it.
+Guide: [Terminal Interface](INTERFACE.md#terminal-interface).
+Evidence: [second-interface.md](evidence/extra-credit/second-interface.md).
+
+### Your Agent Manages Your Own Work
+
+**IMPLEMENTED / PENDING LIVE DEMONSTRATION.** The real Team 2 Milestone 3 kickoff
+is defined. It has not been executed yet, so no outcome is claimed.
+Evidence: [agent-manages-own-work.md](evidence/extra-credit/agent-manages-own-work.md).
+
+### Usage Statistics Page
+
+**IMPLEMENTED.** The page is `/usage` on the web interface and the API endpoint is
+`GET /usage/summary`. Both use aggregate counts derived from authoritative run and
+approval state. The deployed screenshot and launch-week numbers are pending.
+Guide: [Usage Statistics Page](INTERFACE.md#usage-statistics-page).
+Evidence: [usage-statistics.md](evidence/extra-credit/usage-statistics.md).

@@ -9,7 +9,14 @@ from contextlib import contextmanager
 import hashlib
 import json
 import math
-from app.database import Connection, Target, Lock, transaction, initialize_schema
+from app.database import (
+    Connection,
+    Target,
+    Lock,
+    add_timestamp_column,
+    initialize_schema,
+    transaction,
+)
 from typing import Any
 from typing import Literal
 from uuid import uuid4
@@ -105,6 +112,8 @@ class ApprovalStore:
                 proposal_id TEXT PRIMARY KEY, payload TEXT NOT NULL
             )
         """)
+        # Usage reporting only; NULL for proposals decided before this column.
+        add_timestamp_column(db, "exact_approvals", "decided_at")
 
     @contextmanager
     def _transaction(self) -> Iterator[Connection]:
@@ -150,7 +159,9 @@ class ApprovalStore:
                 (owner, run_id),
             )
             db.execute(
-                "INSERT INTO exact_approvals VALUES ($1, $2, $3, $4, $5, $6, 'pending', NULL)",
+                "INSERT INTO exact_approvals "
+                "(id, owner, run_id, snapshot, digest, expires, state, outcome) "
+                "VALUES ($1, $2, $3, $4, $5, $6, 'pending', NULL)",
                 (proposal_id, owner, run_id, snapshot, digest, expires),
             )
         return proposal_id
@@ -173,8 +184,8 @@ class ApprovalStore:
         self._validate_time(now)
         with self._transaction() as db:
             changed = db.execute(
-                "UPDATE exact_approvals SET state = $1 WHERE id = $2 AND owner = $3 "
-                "AND digest = $4 AND state = $5 AND expires > $6",
+                "UPDATE exact_approvals SET state = $1, decided_at = $6 WHERE id = $2 "
+                "AND owner = $3 AND digest = $4 AND state = $5 AND expires > $6",
                 (after, proposal_id, owner, digest, before, now),
             )
             if changed.rowcount != 1:
@@ -336,6 +347,24 @@ class ApprovalStore:
             )
             if changed.rowcount != 1:
                 raise ApprovalRejected("Outcome unavailable or already recorded")
+
+    def succeeded_runs(self) -> set[tuple[str, str]]:
+        """Return ``(owner, run_id)`` pairs whose approved execution confirmed success."""
+        with self._transaction() as db:
+            rows = db.execute(
+                "SELECT DISTINCT owner, run_id FROM exact_approvals "
+                "WHERE state = 'succeeded'"
+            ).fetchall()
+        return {(str(row["owner"]), str(row["run_id"])) for row in rows}
+
+    def approval_activity(self, since: float) -> list[tuple[str, float]]:
+        """Return ``(owner, decided_at)`` for explicit approvals at or after ``since``."""
+        with self._transaction() as db:
+            rows = db.execute(
+                "SELECT owner, decided_at FROM exact_approvals WHERE decided_at >= $1",
+                (since,),
+            ).fetchall()
+        return [(str(row["owner"]), float(row["decided_at"])) for row in rows]
 
     def latest_for_run(self, owner: str, run_id: str) -> dict[str, JsonValue]:
         """Return the latest owned execution record for a known run."""

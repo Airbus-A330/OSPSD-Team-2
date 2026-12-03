@@ -15,3 +15,6 @@ button.secondary { background: #fff; color: #155d55; } button:disabled { opacity
 .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; padding-left: 20px; } .steps li, .proposal { padding: 14px; border: 1px solid #d5ded6; border-radius: 8px; }
 .review li { padding: 8px 0 16px; border-bottom: 1px solid #d5ded6; } pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; background: #f3f5f1; padding: 14px; border-radius: 6px; } dd { margin: 0 0 8px; overflow-wrap: anywhere; } dt { color: #53655c; font-size: .85rem; } .error { padding: 15px; border-left: 4px solid #a33120; background: #fff1eb; } footer { text-align: center; padding: 20px; color: #53655c; } #waiting { border-top: 2px solid #155d55; margin-top: 24px; padding-top: 12px; }
 @media (max-width: 680px) { header { flex-direction: column; } main { padding: 24px 14px; } .card { padding: 20px; } .fields, .steps { grid-template-columns: 1fr; } }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; } .stat { margin: 0; padding: 20px; } .stat .value { font-size: 2rem; font-weight: 750; margin: 4px 0; }
+table { border-collapse: collapse; width: 100%; } th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid #d5ded6; }
+@media (max-width: 680px) { .stats { grid-template-columns: 1fr 1fr; } }

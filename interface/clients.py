@@ -249,10 +249,31 @@ class AccountView:
     connections: tuple[ConnectionView, ...] = ()
 
 
+@dataclass(frozen=True)
+class UsageView:
+    """Aggregate product usage reported by the API; it contains no identities."""
+
+    start: str
+    end: str
+    sessions_over_time: tuple[tuple[str, int], ...]
+    requests: int
+    approved_changes: int
+    approved_change_rate: float | None
+    active_users_last_5_minutes: int
+
+    @property
+    def empty(self) -> bool:
+        """Whether no session or request was recorded in the window."""
+        return self.requests == 0 and not any(
+            count for _, count in self.sessions_over_time
+        )
+
+
 class AccountClient(Protocol):
     """Per-browser adapter for Team 2's identity and connection API."""
 
     async def status(self) -> AccountView: ...
+    async def usage(self) -> UsageView | None: ...
     def session_token(self) -> str: ...
     async def sign_in(self, credential: str) -> AccountView: ...
     async def authorize(self, provider: str) -> str: ...

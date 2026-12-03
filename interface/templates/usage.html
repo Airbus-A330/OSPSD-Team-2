@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kickoff Handoff Usage</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header><a href="/" class="brand">TEAM 2 <span>WORKSPACE</span></a><nav aria-label="Main navigation"><a href="/">Workspace</a><a href="/usage" aria-current="page">Usage</a></nav></header>
+<main>
+  <div class="intro"><p class="eyebrow">AGGREGATE COUNTS ONLY</p><h1>Kickoff Handoff Usage</h1><p class="muted">Counts come from recorded agent runs and approvals. No names, requests, or provider content are shown.</p></div>
+  {% if message %}
+    <p role="status" class="notice">{{ message }}</p>
+  {% elif usage.empty %}
+    <p role="status" class="notice">No product usage has been recorded yet.</p>
+  {% else %}
+    <section class="stats" aria-label="Summary">
+      <div class="card stat"><p class="eyebrow">REQUESTS</p><p class="value">{{ usage.requests }}</p></div>
+      <div class="card stat"><p class="eyebrow">APPROVED CHANGES</p><p class="value">{{ usage.approved_changes }}</p></div>
+      <div class="card stat"><p class="eyebrow">APPROVED CHANGE RATE</p><p class="value">{% if usage.approved_change_rate is none %}—{% else %}{{ "%.0f"|format(usage.approved_change_rate * 100) }}%{% endif %}</p><p class="muted">{{ usage.approved_changes }} / {{ usage.requests }} requests</p></div>
+      <div class="card stat"><p class="eyebrow">ACTIVE USERS — LAST 5 MINUTES</p><p class="value">{{ usage.active_users_last_5_minutes }}</p></div>
+    </section>
+    <section class="card">
+      <h2>Sessions Over Time</h2>
+      <p class="muted">One session is one agent conversation, counted on its UTC start date.</p>
+      <table><thead><tr><th scope="col">Date (UTC)</th><th scope="col">Sessions</th></tr></thead>
+      <tbody>{% for day, count in usage.sessions_over_time %}<tr><td>{{ day }}</td><td>{{ count }}</td></tr>{% endfor %}</tbody></table>
+    </section>
+  {% endif %}
+  {% if usage %}<p class="muted">Window: {{ usage.start }} to {{ usage.end }}</p>{% endif %}
+</main>
+</body>
+</html>

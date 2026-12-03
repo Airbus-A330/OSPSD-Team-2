@@ -4,11 +4,12 @@ from calendar_contract import CalendarError
 from app.database import configured_database, production_database
 import base64
 import os
+import time
 from collections.abc import Callable
 from collections.abc import Iterator
 from contextlib import AbstractContextManager
 
-from fastapi import Depends, FastAPI, Header, Request
+from fastapi import Depends, FastAPI, Header, Query, Request
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
 
@@ -49,6 +50,7 @@ from app.http_errors import (
     service_error_response,
     workflow_failure_response,
 )
+from app.usage_stats import RunActivity, UsageSummary, usage_summary
 from app.workflows import IssueCreator, ProjectKickoffWorkflow, WorkflowFailure
 
 
@@ -63,6 +65,8 @@ def create_app(
     owns_run: Callable[[str, str], bool] | None = None,
     allow_test_credential_registration: bool = False,
     oauth_states: OAuthStateStore | None = None,
+    usage_runs: RunActivity | None = None,
+    usage_clock: Callable[[], float] = time.time,
 ) -> FastAPI:
     """Create the HTTP application and register routes and error handlers."""
     application = FastAPI(lifespan=telemetry_lifespan)
@@ -102,7 +106,7 @@ def create_app(
     if approval_store is None and approval_path:
         approval_store = ApprovalStore(approval_path)
     run_database = configured_database("AGENT_STATE_DATABASE", shared)
-    if owns_run is None and run_database:
+    if (owns_run is None or usage_runs is None) and run_database:
         from agent_service.store import SQLiteRunStore
 
         run_store = SQLiteRunStore(run_database)
@@ -110,7 +114,18 @@ def create_app(
         def persisted_run_owner(owner: str, run_id: str) -> bool:
             return run_store.owns_run(run_id, owner)
 
-        owns_run = persisted_run_owner
+        owns_run = owns_run or persisted_run_owner
+        usage_runs = usage_runs or run_store
+
+    @application.get("/usage/summary")
+    def read_usage_summary(
+        days: int = Query(default=14, ge=1, le=90), owner: str = Depends(identity)
+    ) -> UsageSummary:
+        """Return aggregate-only usage; any signed-in user may read the counts."""
+        del owner
+        if usage_runs is None or approval_store is None:
+            raise HTTPException(status_code=503, detail="Usage statistics unavailable")
+        return usage_summary(usage_runs, approval_store, now=usage_clock(), days=days)
 
     @application.get("/runs/{run_id}/calendar")
     def verify_run_calendar(
