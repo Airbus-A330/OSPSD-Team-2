@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 import re
+from unittest.mock import Mock
 
 import httpx
 import pytest
@@ -110,7 +111,17 @@ def test_smoke_cleanup_failure_blocks_success() -> None:
     assert report == {"cleanup": "failed"}
 
 
-@pytest.mark.parametrize("status", ["live", "update_failed", "canceled", "deactivated"])
+@pytest.mark.parametrize(
+    "status",
+    [
+        "live",
+        "build_failed",
+        "update_failed",
+        "pre_deploy_failed",
+        "canceled",
+        "deactivated",
+    ],
+)
 @pytest.mark.parametrize("acknowledgment", [201, 202])
 def test_render_waits_for_the_requested_digest_deployment(
     status: str,
@@ -136,6 +147,7 @@ def test_render_waits_for_the_requested_digest_deployment(
             with pytest.raises(RuntimeError, match="Render deployment failed"):
                 deploy_image(client, "srv-controlled", IMAGE, report)
             assert report["platform"] == "accepted"
+    assert report["deploy_status"] == status
     requested = json.loads(calls[0].content)["imageUrl"]
     assert re.fullmatch(
         "ghcr.io/airbus-a330/ospsd-team-2:delivery-[0-9a-f]{32}@sha256:" + "a" * 64,
@@ -454,7 +466,9 @@ def test_delivery_records_success_only_after_smoke_and_cleanup(
         assert private not in retained + captured.out + captured.err
 
 
-@pytest.mark.parametrize("failure", ["denied", "fallback", "timeout"])
+@pytest.mark.parametrize(
+    "failure", ["denied", "fallback", "timeout", "terminal", "unknown", "poll_deadline"]
+)
 def test_delivery_failure_diagnostics_are_sanitized(
     failure: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -474,14 +488,29 @@ def test_delivery_failure_diagnostics_are_sanitized(
         monkeypatch.setenv(name, value)
     original_client = httpx.Client
     posts = 0
+    if failure == "poll_deadline":
+        clock = iter((0.0, 901.0))
+        monkeypatch.setattr(deploy_render, "time", Mock(monotonic=lambda: next(clock)))
 
     def handler(request: httpx.Request) -> httpx.Response:
         nonlocal posts
+        if request.url.path.endswith("/dep-controlled"):
+            if failure == "poll_deadline":
+                return httpx.Response(200, json={"status": "update_in_progress"})
+            return httpx.Response(
+                200,
+                json={
+                    "status": "update_failed" if failure == "terminal" else private,
+                    "message": private,
+                },
+            )
         if request.method == "GET":
             return httpx.Response(
                 200, json={"serviceDetails": {"url": "https://calendar.example"}}
             )
         posts += 1
+        if failure in ("terminal", "unknown", "poll_deadline"):
+            return httpx.Response(201, json={"id": "dep-controlled"})
         if failure == "timeout":
             raise httpx.ReadTimeout(private, request=request)
         status = 422 if failure == "fallback" and posts == 1 else 403
@@ -496,6 +525,23 @@ def test_delivery_failure_diagnostics_are_sanitized(
     with pytest.raises(SystemExit) as caught:
         main()
     result = json.loads(evidence.read_text())
+    if failure in ("terminal", "unknown", "poll_deadline"):
+        assert result["failure_stage"] == "deploy_poll"
+        assert result["http_status"] == 200
+        assert result["deploy_id"] == "dep-controlled"
+        assert result["image"] == IMAGE
+        assert result["outcome"] == "failed"
+        assert result["smoke"] == "not_passed"
+        if failure == "terminal":
+            assert result["deploy_status"] == "update_failed"
+            assert result["error_category"] == "render_deploy_failed"
+        elif failure == "poll_deadline":
+            assert result["deploy_status"] == "update_in_progress"
+            assert result["error_category"] == "timeout"
+        else:
+            assert "deploy_status" not in result
+        assert private not in evidence.read_text() + str(caught.value)
+        return
     expected_stage = (
         "deploy_request_fallback" if failure == "fallback" else "deploy_request"
     )

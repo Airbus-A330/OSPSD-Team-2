@@ -1,8 +1,7 @@
 # Delivery and rollback
 
-HW2 status: implemented and exercised. The HW3 workflow, package integrations,
-deployment configuration, and local verification are complete; the remaining
-hosted evidence limits are listed in [HW3 deployment and evidence](HW3_DEPLOYMENT.md).
+MS2 Delivery updates the existing API service by digest. See [MS2 runtime settings and the production deployment gap](HW3_DEPLOYMENT.md#ms2-release-configuration).
+
 Retained HW2 evidence records an immutable
 deployment with real-provider smoke/cleanup and a bounded faulty-release recovery
 using the same Delivery path. Public contract unchanged; no dependency changes.
@@ -35,16 +34,8 @@ Repository administrators must establish these protections before delivery:
 2. Create GitHub environments `production` and `disposable`, restricted to the
    two deployment branches. Set required reviewers according to team policy. Reviewer
    gates may pause delivery but require no developer deployment commands.
-3. In each environment set variables `RENDER_SERVICE_ID`, `CALENDAR_BASE_URL`
-   (HTTPS origin) and secrets `RENDER_API_KEY`, `CALENDAR_API_TOKEN`. Verify the
-   URL belongs to that service. Disposable settings must target a separately
-   authorized disposable instance of the **same Blueprint**, with its own test
-   calendar. Never point disposable settings at production.
-4. Store Google OAuth JSON and calendar ID only in Render runtime configuration
-   as documented in [DEPLOYMENT.md](DEPLOYMENT.md). GitHub receives the hosted
-   HTTP bearer token, not the
-   OAuth JSON. Use Calendar events scope and a Google identity limited to the
-   designated test calendars.
+3. Set `RENDER_SERVICE_ID`, `CALENDAR_BASE_URL` and protected `RENDER_API_KEY`. Use a separate authorized service and disposable test calendar for the disposable environment.
+4. For the MS2 branch set protected `MS2_SMOKE_SESSION_TOKEN` to a fresh application session for the dedicated user with a live Calendar connection. The session and connection must survive the deploy. MS1 uses its existing `CALENDAR_API_TOKEN`. Store provider secrets only in protected runtime configuration. Check environment and credential compatibility before rolling back to a different authentication contract.
 5. Use a dedicated Render automation identity limited to Team 2's deployment
    workspace/resources. Render keys inherit owner access; they are **not**
    service-scoped. Do not use a personal key with unrelated workspaces. Record
@@ -230,6 +221,7 @@ tests do not establish live deployment or rollback evidence.
 
 Failure diagnostics include a fixed stage, numeric HTTP status when a response
 was received, and a fixed error category in both the CLI error and JSON evidence.
+During polling, `deploy_status` records the last recognized platform status. A terminal Render failure produces `render_deploy_failed`; exhausting the poll deadline produces `timeout`. HTTP 200 on a lookup only confirms that the status was retrieved.
 A fallback request also preserves `initial_deploy_http_status`. A transport
 failure reports no HTTP status for that stage, rather than reusing a prior
 successful response. Response bodies, headers and exception messages are never

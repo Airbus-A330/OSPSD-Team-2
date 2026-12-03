@@ -15,6 +15,26 @@ from scripts.render_blueprint import render_blueprint
 from scripts.smoke_calendar import require, smoke_calendar
 
 
+PENDING_DEPLOYS = {
+    "created",
+    "queued",
+    "build_in_progress",
+    "update_in_progress",
+    "pre_deploy_in_progress",
+}
+FAILED_DEPLOYS = {
+    "deactivated",
+    "build_failed",
+    "update_failed",
+    "canceled",
+    "pre_deploy_failed",
+}
+
+
+class RenderDeployFailed(RuntimeError):
+    """The identified deployment reached a terminal platform failure."""
+
+
 def _stage(report: dict[str, object], name: str) -> None:
     """Start a fixed diagnostic stage without carrying over an earlier status."""
     report["stage"] = name
@@ -137,21 +157,19 @@ def deploy_image(
         _response_status(report, response)
         require(response.status_code == 200, "Render deployment lookup failed")
         status = response.json()["status"]
+        require(
+            isinstance(status, str)
+            and status in PENDING_DEPLOYS | FAILED_DEPLOYS | {"live"},
+            "Unsupported Render deployment status",
+        )
+        report["deploy_status"] = status
+        if status in FAILED_DEPLOYS:
+            raise RenderDeployFailed("Render deployment failed")
         if status == "live":
             report["platform"] = "live"
             return
-        require(
-            status
-            in {
-                "created",
-                "queued",
-                "build_in_progress",
-                "update_in_progress",
-                "pre_deploy_in_progress",
-            },
-            "Render deployment failed or entered an unsupported state",
-        )
-        require(time.monotonic() < deadline, "Render deployment timed out")
+        if time.monotonic() >= deadline:
+            raise TimeoutError("Render deployment timed out")
         time.sleep(10)
 
 
@@ -162,7 +180,6 @@ def main() -> None:
     parser.add_argument("--evidence", type=Path, default=Path("delivery.json"))
     args = parser.parse_args()
     report: dict[str, object] = {
-        "image": args.image,
         "workflow_sha": os.getenv("GITHUB_SHA", "local"),
         "run_id": os.getenv("GITHUB_RUN_ID", "local"),
         "run_attempt": os.getenv("GITHUB_RUN_ATTEMPT", "local"),
@@ -174,6 +191,7 @@ def main() -> None:
         _stage(report, "configuration")
         # Reuse the infrastructure owner's digest validation and template.
         blueprint = render_blueprint(args.image)
+        report["image"] = args.image
         args.evidence.with_suffix(".yaml").write_text(blueprint, encoding="utf-8")
         service_id = os.environ["RENDER_SERVICE_ID"]
         require(
@@ -229,12 +247,21 @@ def main() -> None:
             smoke_calendar(calendar, report)
         report["outcome"] = "successful"
         report["reconciliation_required"] = False
-    except (httpx.HTTPError, ValueError, KeyError, TypeError, RuntimeError) as exc:
+    except (
+        httpx.HTTPError,
+        TimeoutError,
+        ValueError,
+        KeyError,
+        TypeError,
+        RuntimeError,
+    ) as exc:
         # HTTP exceptions and validation errors may contain URLs or provider
         # bodies. Retain only fixed metadata, never exception text or payloads.
         category = (
-            "timeout"
-            if isinstance(exc, httpx.TimeoutException)
+            "render_deploy_failed"
+            if isinstance(exc, RenderDeployFailed)
+            else "timeout"
+            if isinstance(exc, (TimeoutError, httpx.TimeoutException))
             else "http_transport"
             if isinstance(exc, httpx.HTTPError)
             else "missing_field"
