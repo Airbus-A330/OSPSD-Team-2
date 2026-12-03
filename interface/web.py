@@ -211,7 +211,7 @@ def create_app(
         )
 
     @application.post("/action")
-    async def action(request: Request) -> RedirectResponse:
+    async def action(request: Request) -> Response:
         _, session = session_for(request)
         if (
             request.headers.get("content-type", "").split(";")[0]
@@ -445,8 +445,16 @@ def create_app(
                         )
                     provider = form.get("provider", "")
                     if kind == "reconnect":
-                        return RedirectResponse(
-                            await session.account.authorize(provider), status_code=303
+                        authorization_url = await session.account.authorize(provider)
+                        return HTMLResponse(
+                            templates.get_template("connect.html").render(
+                                authorization_url=authorization_url,
+                                provider_label={
+                                    "calendar": "Calendar",
+                                    "issue_tracker": "Trello",
+                                    "storage": "Dropbox",
+                                }.get(provider.lower(), provider),
+                            )
                         )
                     if kind == "target":
                         target = form.get("target", "")

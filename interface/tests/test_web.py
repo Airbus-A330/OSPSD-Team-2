@@ -315,6 +315,24 @@ def test_account_controls_use_adapter_reported_status() -> None:
     ]
 
 
+def test_connect_offers_provider_navigation_under_same_origin_form_policy() -> None:
+    account = FakeAccount()
+    client = TestClient(create_app(account_factory=lambda: account))
+    post(client, "sign_in", credential="google-id-token")
+    csrf = Inputs(client.get("/").text).values["csrf"]
+    response = client.post(
+        "/action",
+        data={"csrf": csrf, "action": "reconnect", "provider": "Calendar"},
+        follow_redirects=False,
+    )
+    assert response.status_code == 200
+    assert 'href="https://accounts.example/authorize"' in response.text
+    assert "Continue to Calendar" in response.text
+    assert "form-action 'self'" in response.headers["Content-Security-Policy"]
+    assert response.headers["Cache-Control"] == "no-store"
+    assert account.actions[-1] == ("reconnect", "Calendar")
+
+
 def test_application_session_survives_interface_process_restart() -> None:
     api, _ = controlled_api()
     observed_tokens: list[str] = []

@@ -9,7 +9,7 @@ remain separate workstreams.
 
 ## Hosted sign-in
 
-Open [Kickoff Handoff](https://ospsd-team-2-5ogi.onrender.com/) and select **Account**. Sign in with Google, refresh your account status, and connect Calendar. This site serves the workspace and handles the provider callback.
+Open [Kickoff Handoff](https://ospsd-team-2-5ogi.onrender.com/) and select **Account**. Sign in with Google, refresh your account status, and select **Connect** under Calendar. Select **Continue to Calendar** to review the permissions with Google. Google returns you to this site after authorization.
 
 ## Local preview
 
