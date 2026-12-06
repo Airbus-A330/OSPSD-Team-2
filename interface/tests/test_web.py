@@ -315,6 +315,16 @@ def test_account_controls_use_adapter_reported_status() -> None:
     ]
 
 
+def test_signed_out_page_allows_google_button_styles(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("GOOGLE_SIGNIN_CLIENT_ID", "test-client")
+    response = TestClient(create_app(account_factory=FakeAccount)).get("/")
+    assert 'class="g_id_signin"' in response.text
+    directives = response.headers["Content-Security-Policy"].split("; ")
+    assert "style-src 'self' https://accounts.google.com/gsi/style" in directives
+
+
 def test_connect_offers_provider_navigation_under_same_origin_form_policy() -> None:
     account = FakeAccount()
     client = TestClient(create_app(account_factory=lambda: account))
