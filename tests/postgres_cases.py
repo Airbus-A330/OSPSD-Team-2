@@ -319,3 +319,25 @@ def test_hosted_readiness_requires_reachable_database(target, monkeypatch):
         with transaction(target) as db:
             db.execute("ALTER TABLE agent_run_owners RENAME TO inaccessible_owners")
         assert api.get("/readyz").status_code == 503
+
+
+def test_ci_assertion_single_use_across_processes(target):
+    import time
+
+    store = IdentityStore(target)
+    expiry = int(time.time()) + 300
+    login = store.create_session("smoke-account", expires_at=expiry)
+    owner = store.authenticate(login.token)
+
+    def exchange():
+        return IdentityStore(Postgres(target.url)).create_ci_session(
+            owner, "test-calendar", "jti", expiry, "12", "1", "f" * 40
+        )
+
+    with ThreadPoolExecutor(2) as pool:
+        issued = [s for s in pool.map(lambda _: exchange(), range(2)) if s]
+    assert len(issued) == 1
+    assert store.valid_ci_session(issued[0].token, owner, "test-calendar")
+    store.revoke_ci_session(issued[0].token)
+    assert not store.valid_ci_session(issued[0].token, owner, "test-calendar")
+    assert exchange() is None
