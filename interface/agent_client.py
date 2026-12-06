@@ -136,7 +136,7 @@ class HTTPAgentClient:
         if stored.result is not None and stored.result.conversation_id is not None:
             self._conversation_id = stored.result.conversation_id
         if stored.execution is not None:
-            view = _execution_view(run_id, stored.execution)
+            view = approval_execution_view(run_id, stored.execution)
             if view is not None:
                 self._proposals.pop(run_id, None)
                 self._authoritative.discard(run_id)
@@ -151,7 +151,7 @@ class HTTPAgentClient:
                 record = await self._approval_record(
                     run_id, proposal.proposal_id, proposal.digest
                 )
-                view = _execution_view(run_id, record)
+                view = approval_execution_view(run_id, record)
                 if view is not None:
                     self._proposals.pop(run_id, None)
                     self._authoritative.discard(run_id)
@@ -251,7 +251,7 @@ class HTTPAgentClient:
             raise httpx.DecodingError(
                 "Execution returned a different proposal", request=response.request
             )
-        view = _execution_view(run_id, result)
+        view = approval_execution_view(run_id, result)
         if view is None:
             raise httpx.DecodingError(
                 "Execution returned no outcome", request=response.request
@@ -338,7 +338,9 @@ def session_agent_client(
     )
 
 
-def _execution_view(run_id: str, record: dict[str, JsonValue]) -> AgentView | None:
+def approval_execution_view(
+    run_id: str, record: dict[str, JsonValue]
+) -> AgentView | None:
     """Render authoritative execution separately from the agent's original draft."""
     if not isinstance(record, dict) or record.get("run_id") != run_id:
         raise httpx.DecodingError("Execution returned the wrong run")

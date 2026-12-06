@@ -9,6 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 import time
 from typing import Literal, Protocol
+from uuid import uuid4
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictStr
@@ -20,6 +21,7 @@ from app.approvals import (
     ExecutionHalted,
     ExecutionLimits,
 )
+from app.workflows import ProjectKickoffRequest
 
 
 class ExecutionOutcome(BaseModel):
@@ -75,6 +77,14 @@ class ApprovalRequest(BaseModel):
     digest: StrictStr = Field(pattern=r"^[0-9a-f]{64}$")
 
 
+class ManualProposalRequest(BaseModel):
+    """A deterministic kickoff tied to the owner's current connection revision."""
+
+    model_config = ConfigDict(extra="forbid")
+    connection_id: StrictStr = Field(min_length=1, max_length=128)
+    kickoff: ProjectKickoffRequest
+
+
 def create_approval_app(
     store: ApprovalStore,
     identity: Callable[[Request], str],
@@ -123,26 +133,19 @@ def create_approval_app(
                 409, "Approval unavailable or no longer valid"
             ) from None
 
-    @app.post("/proposals", status_code=201)
-    def propose(
-        body: ProposalRequest, user: str = Depends(owner)
-    ) -> dict[str, JsonValue]:
-        if owns_run is None:
-            raise HTTPException(503, "Run ownership unavailable")
-        if not owns_run(user, body.run_id):
-            raise HTTPException(404, "Run unavailable")
-        authorize(user, body.action)
+    def register(user: str, run_id: str, action: ExactAction) -> dict[str, JsonValue]:
+        authorize(user, action)
         now = clock()
         try:
             destination = (
-                storage_destination(user, body.action.connection_id)
+                storage_destination(user, action.connection_id)
                 if storage_destination
                 else None
             )
             proposal_id = store.propose(
                 user,
-                body.run_id,
-                body.action,
+                run_id,
+                action,
                 now=now,
                 expires=now + 900,
                 storage_destination=destination,
@@ -152,6 +155,40 @@ def create_approval_app(
         except ApprovalRejected:
             raise HTTPException(409, "Run cannot accept a new proposal") from None
         return store.inspect(user, proposal_id)
+
+    @app.post("/proposals", status_code=201)
+    def propose(
+        body: ProposalRequest, user: str = Depends(owner)
+    ) -> dict[str, JsonValue]:
+        if owns_run is None:
+            raise HTTPException(503, "Run ownership unavailable")
+        if not owns_run(user, body.run_id):
+            raise HTTPException(404, "Run unavailable")
+        return register(user, body.run_id, body.action)
+
+    @app.post("/manual-proposals", status_code=201)
+    def propose_manual(
+        body: ManualProposalRequest, user: str = Depends(owner)
+    ) -> dict[str, JsonValue]:
+        return register(
+            user,
+            f"manual-{uuid4().hex}",
+            ExactAction(
+                tool="project_kickoff",
+                method="POST",
+                target="/workflows/project-kickoff",
+                connection_id=body.connection_id,
+                changes=body.kickoff.model_dump(mode="json"),
+            ),
+        )
+
+    @app.post("/manual-proposals/{proposal_id}/reject", status_code=204)
+    def reject_manual(proposal_id: str, user: str = Depends(owner)) -> None:
+        checked_action(user, proposal_id)
+        run_id = store.inspect(user, proposal_id)["run_id"]
+        if not isinstance(run_id, str) or not run_id.startswith("manual-"):
+            raise HTTPException(404, "Manual proposal unavailable")
+        store.cancel(user, run_id)
 
     @app.get("/proposals/{proposal_id}")
     def inspect(proposal_id: str, user: str = Depends(owner)) -> dict[str, JsonValue]:

@@ -725,6 +725,23 @@ action's exact connection revision and has no role in authorization. Clients
 may encounter older proposals without it. See [Storage](STORAGE.md#approval-destinations-and-rollback)
 for adapter uncertainty and release rollback.
 
+## Hosted manual kickoff approval
+
+The authenticated browser registers a deterministic draft with
+`POST /approved/manual-proposals`. The body contains the current
+`connection_id` and a `kickoff` object shaped like the project kickoff
+request. The API returns `201` with its stored pending proposal and digest.
+It generates the run identifier and binds the proposal to the authenticated
+owner and connection revision. Draft registration performs no provider writes.
+
+Approval and execution use the existing
+`/approved/proposals/{proposal_id}/approve` and
+`/approved/proposals/{proposal_id}/execute` operations. They still require the
+exact digest, a current connection revision and a single execution claim.
+`POST /approved/manual-proposals/{proposal_id}/reject` cancels the owner's
+manual proposal and returns `204`. This path requires no model call. The direct
+hosted kickoff endpoint retains its existing write guard.
+
 ## Protected Delivery authentication
 
 When enabled, `POST /auth/ci/session` exchanges a GitHub Actions OIDC bearer for a JSON object with `access_token`, `token_type` and `expires_at` (Unix seconds). The response is marked `Cache-Control: no-store`. The API returns 404 when disabled, 401 for an invalid assertion, 403 for a repeated exchange and 503 for unavailable configuration. The server binds the session to one test account and one secondary Calendar. It permits only event creation, individual reads, replacement and deletion. `DELETE /auth/ci/session` revokes the presented CI session and returns 204. See the [Delivery runbook](DELIVERY.md#unattended-ms2-calendar-smoke-on-production) for trust policy, setup, verification and rollback.
