@@ -19,5 +19,6 @@ window.addEventListener("pageshow", () => {
     delete form.dataset.submitted;
     form.querySelectorAll("button").forEach((button) => { button.disabled = false; });
   });
-  document.getElementById("waiting").hidden = true;
+  const waiting = document.getElementById("waiting");
+  if (waiting) waiting.hidden = true;
 });

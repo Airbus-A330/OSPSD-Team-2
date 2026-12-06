@@ -56,7 +56,7 @@ def test_manual_scenario_requires_review_then_returns_all_results() -> None:
 def test_reject_sends_no_request_and_retains_editable_inputs() -> None:
     client, calls = client_for()
     response = post(client, "reject", review_id=review(client))
-    assert "Nothing was sent to the API" in response.text
+    assert "No provider writes were requested" in response.text
     assert FORM["title"] in response.text
     assert calls == []
 
@@ -343,7 +343,10 @@ def test_connect_offers_provider_navigation_under_same_origin_form_policy() -> N
     assert account.actions[-1] == ("reconnect", "Calendar")
 
 
-def test_application_session_survives_interface_process_restart() -> None:
+def test_application_session_survives_interface_process_restart(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("GOOGLE_SIGNIN_CLIENT_ID", "test-client")
     api, _ = controlled_api()
     observed_tokens: list[str] = []
 
@@ -363,7 +366,9 @@ def test_application_session_survives_interface_process_restart() -> None:
 
     second = TestClient(create_app(session_factory=session_factory))
     second.cookies.update(first.cookies)
-    assert second.get("/").status_code == 200
+    response = second.get("/")
+    assert response.status_code == 200
+    assert "Signed in" in response.text
     assert observed_tokens == ["", "test-session"]
 
 

@@ -41,9 +41,11 @@ def main() -> None:
                         raise AssertionError(f"{role} did not become ready") from None
                     time.sleep(0.1)
             if role == "ui":
-                assert b"Project kickoff" in body
+                assert b"Kickoff Handoff" in body
+                assert b'id="welcome"' in body
+                assert b'id="manual"' not in body
                 assert list(Path("/app/interface/templates").glob("*.html"))
-                for name in ("style.css", "progress.js"):
+                for name in ("style.css", "progress.js", "account.js"):
                     assert Path("/app/interface/static", name).is_file()
                 for asset in Path("/app/interface/static").iterdir():
                     if asset.is_file():

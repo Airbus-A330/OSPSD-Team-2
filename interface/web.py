@@ -1,5 +1,6 @@
 """Python-rendered web client. Sessions hold disposable presentation state only."""
 
+import hashlib
 import os
 import re
 import secrets
@@ -34,6 +35,7 @@ from interface.clients import (
     WorkflowClient,
     uncertain_result,
 )
+from interface.manual_client import HTTPManualKickoffClient, ManualProposal
 
 ROOT = Path(__file__).parent
 FIELDS = (
@@ -43,6 +45,14 @@ FIELDS = (
     ("document_path", "Document path", "/projects/your-project/kickoff.md"),
     ("issue_title", "Follow-up issue title", "Follow up on kickoff decisions"),
 )
+MANUAL_ACTIONS = {"review", "execute", "reject", "new", "manual_refresh"}
+AGENT_ACTIONS = {
+    "agent_submit",
+    "agent_refresh",
+    "approve",
+    "reject_proposal",
+    "change",
+}
 
 
 @dataclass
@@ -58,12 +68,14 @@ class BrowserSession:
     result: ExecutionView | None = None
     executing: bool = False
     notice: str = ""
-    workflow: WorkflowClient | None = None
+    workflow: WorkflowClient | HTTPManualKickoffClient | None = None
+    manual_proposal: ManualProposal | None = None
     agent: AgentClient | None = None
     agent_view: AgentView | None = None
     agent_pending: bool = False
     account: AccountClient | None = None
     account_view: AccountView | None = None
+    account_cookie_hash: str = ""
 
 
 def create_app(
@@ -72,7 +84,12 @@ def create_app(
     agent_factory: Callable[[], AgentClient] | None = None,
     account_factory: Callable[[], AccountClient] | None = None,
     session_factory: Callable[
-        [str], tuple[WorkflowClient, AgentClient | None, AccountClient | None]
+        [str],
+        tuple[
+            WorkflowClient | HTTPManualKickoffClient,
+            AgentClient | None,
+            AccountClient | None,
+        ],
     ]
     | None = None,
     secure_cookie: bool = False,
@@ -103,6 +120,26 @@ def create_app(
     )
     sessions: dict[str, BrowserSession] = {}
 
+    def clear_user_workspace(session: BrowserSession) -> None:
+        session.values, session.errors = {}, []
+        session.draft, session.result, session.manual_proposal = None, None, None
+        session.review_id = ""
+        session.agent_view = None
+        if isinstance(session.agent, HTTPAgentClient):
+            session.agent.reset()
+
+    async def restore_account(session: BrowserSession) -> None:
+        if session.account is None:
+            return
+        try:
+            session.account_view = await session.account.status()
+        except (httpx.HTTPError, ValueError):
+            session.account_view = None
+            session.notice = "Account status is unavailable. Refresh to try again."
+        else:
+            if not session.account_view.signed_in:
+                clear_user_workspace(session)
+
     def session_for(
         request: Request, *, create: bool = False
     ) -> tuple[str, BrowserSession]:
@@ -115,6 +152,13 @@ def create_app(
             ):
                 del sessions[key]
         key = request.cookies.get("interface_session", "")
+        application_token = request.cookies.get("team2_session", "")
+        cookie_hash = hashlib.sha256(application_token.encode()).hexdigest()
+        previous = sessions.get(key)
+        if session_factory and previous and cookie_hash != previous.account_cookie_hash:
+            if not create:
+                raise HTTPException(409, "Your sign-in changed. Reopen the workspace.")
+            sessions.pop(key, None)
         if key not in sessions:
             if not create:
                 raise HTTPException(
@@ -126,7 +170,7 @@ def create_app(
             key = secrets.token_urlsafe(32)
             if session_factory:
                 session_workflow, session_agent, session_account = session_factory(
-                    request.cookies.get("team2_session", "")
+                    application_token
                 )
             else:
                 session_workflow, session_agent, session_account = (
@@ -138,6 +182,7 @@ def create_app(
                 workflow=session_workflow,
                 agent=session_agent,
                 account=session_account,
+                account_cookie_hash=cookie_hash,
             )
         sessions[key].touched = now
         return key, sessions[key]
@@ -169,12 +214,54 @@ def create_app(
     @application.get("/", response_class=HTMLResponse)
     async def home(request: Request) -> HTMLResponse:
         key, session = session_for(request, create=True)
+        if (
+            session_factory
+            and session.account
+            and not session.executing
+            and not session.agent_pending
+        ):
+            if session.account.session_token():
+                await restore_account(session)
+        signed_in = bool(session.account_view and session.account_view.signed_in)
+        connections = {
+            item.provider: item.state
+            for item in (
+                session.account_view.connections
+                if signed_in and session.account_view
+                else ()
+            )
+        }
+        team6 = bool(
+            session.account_view
+            and session.account_view.storage_implementation == "team6"
+        )
+        readiness = {
+            "Calendar": connections.get("calendar") == "connected",
+            "Team 6 bucket" if team6 else "Dropbox": (
+                bool(session.account_view and session.account_view.team6_bucket)
+                if team6
+                else connections.get("storage") == "connected"
+            ),
+            "Trello": connections.get("issue_tracker") == "connected",
+        }
         response = HTMLResponse(
             templates.get_template("index.html").render(
                 session=session,
                 fields=FIELDS,
                 step_labels=STEP_LABELS,
                 demo=demo,
+                hosted=session_factory is not None,
+                restore_after_redirect=bool(
+                    session_factory
+                    and not signed_in
+                    and not request.cookies.get("team2_session")
+                    and request.headers.get("sec-fetch-site") == "cross-site"
+                    and "restore" not in request.query_params
+                ),
+                workspace=signed_in or session_factory is None,
+                signed_in=signed_in,
+                readiness=readiness,
+                ready_for_kickoff=all(readiness.values()),
                 google_client_id=os.getenv("GOOGLE_SIGNIN_CLIENT_ID", ""),
             )
         )
@@ -213,7 +300,7 @@ def create_app(
 
     @application.post("/action")
     async def action(request: Request) -> Response:
-        _, session = session_for(request)
+        session_key, session = session_for(request)
         if (
             request.headers.get("content-type", "").split(";")[0]
             != "application/x-www-form-urlencoded"
@@ -246,15 +333,22 @@ def create_app(
                 "This form is not valid for your browser session. Reopen the start page.",
             )
         kind = form.get("action", "")
+        if (
+            session_factory
+            and kind in MANUAL_ACTIONS | AGENT_ACTIONS
+            and not (session.account_view and session.account_view.signed_in)
+        ):
+            raise HTTPException(401, "Sign in to open your workspace.")
         if session.executing or session.agent_pending:
             raise HTTPException(
                 409,
                 "A request is already in progress. Wait for its result; do not resend it.",
             )
         session.notice = ""
+        signed_in_now = False
 
         if kind == "review":
-            if session.result is not None:
+            if session.result is not None or session.manual_proposal is not None:
                 raise HTTPException(
                     409, "Keep the existing result before starting a different kickoff."
                 )
@@ -282,11 +376,24 @@ def create_app(
                     }
                 )
                 session.errors = []
+                if isinstance(session.workflow, HTTPManualKickoffClient):
+                    session.executing = True
+                    try:
+                        session.manual_proposal = await session.workflow.review(
+                            session.draft
+                        )
+                    finally:
+                        session.executing = False
                 session.review_id = secrets.token_urlsafe(24)
             except ValidationError as error:
                 session.errors = [
                     f"{'.'.join(str(part) for part in item['loc'])}: {item['msg']}"
                     for item in error.errors(include_input=False, include_url=False)
+                ]
+            except (httpx.HTTPError, ValueError):
+                session.draft = None
+                session.errors = [
+                    "The API could not register this proposal. Check your session and connections, then review again."
                 ]
         elif kind in {"execute", "reject"}:
             if (
@@ -302,8 +409,20 @@ def create_app(
                 )
             session.review_id = ""
             if kind == "reject":
+                if (
+                    isinstance(session.workflow, HTTPManualKickoffClient)
+                    and session.manual_proposal
+                ):
+                    try:
+                        await session.workflow.reject(session.manual_proposal)
+                    except httpx.HTTPError:
+                        session.review_id = form.get("review_id", "")
+                        session.notice = "Rejection was not confirmed. No execution was requested. Try rejecting again."
+                        return RedirectResponse("/#manual", status_code=303)
+                    session.manual_proposal = None
+                    session.review_id = ""
                 session.draft = None
-                session.notice = "Changes rejected. Nothing was sent to the API. You can edit the form."
+                session.notice = "Changes rejected. No provider writes were requested. You can edit the form."
             else:
                 session.executing = True
                 # Retain uncertainty even if this UI request is interrupted.
@@ -311,19 +430,38 @@ def create_app(
                 try:
                     if session.workflow is None:
                         raise HTTPException(503, "The API service is unavailable.")
-                    session.result = await session.workflow.kickoff(session.draft)
+                    if isinstance(session.workflow, HTTPManualKickoffClient):
+                        if session.manual_proposal is None:
+                            raise HTTPException(
+                                409, "Review a new proposal before confirming."
+                            )
+                        session.result = await session.workflow.execute(
+                            session.manual_proposal
+                        )
+                    else:
+                        session.result = await session.workflow.kickoff(session.draft)
                 finally:
                     session.executing = False
         elif kind == "new":
+            if session.manual_proposal is not None and session.result is None:
+                raise HTTPException(
+                    409, "Reject the current proposal before starting a new kickoff."
+                )
             session.values, session.errors = {}, []
             session.draft, session.result, session.review_id = None, None, ""
-        elif kind in {
-            "agent_submit",
-            "agent_refresh",
-            "approve",
-            "reject_proposal",
-            "change",
-        }:
+            session.manual_proposal = None
+        elif kind == "manual_refresh":
+            if (
+                not isinstance(session.workflow, HTTPManualKickoffClient)
+                or session.manual_proposal is None
+                or session.result is None
+            ):
+                raise HTTPException(409, "There is no manual result to refresh.")
+            try:
+                session.result = await session.workflow.status(session.manual_proposal)
+            except (httpx.HTTPError, ValueError):
+                session.notice = "Stored status could not be read. Keep the current result and try refreshing again."
+        elif kind in AGENT_ACTIONS:
             if session.agent is None:
                 raise HTTPException(
                     503,
@@ -422,7 +560,7 @@ def create_app(
                 )
             try:
                 if kind == "account_status":
-                    session.account_view = await session.account.status()
+                    await restore_account(session)
                 elif kind == "select_storage":
                     if (
                         session.account_view is None
@@ -446,7 +584,9 @@ def create_app(
                         raise HTTPException(
                             422, "Google sign-in did not return a credential."
                         )
+                    clear_user_workspace(session)
                     session.account_view = await session.account.sign_in(credential)
+                    signed_in_now = session.account_view.signed_in
                 elif kind == "logout":
                     session.account_view = await session.account.logout()
                 else:
@@ -491,21 +631,38 @@ def create_app(
                 session.notice = "Account status is unavailable. Refresh status before changing a connection."
         else:
             raise HTTPException(400, "Unknown interface action.")
-        response = RedirectResponse("/", status_code=303)
+        destination = (
+            "/#manual"
+            if kind in MANUAL_ACTIONS
+            else "/#assistant"
+            if kind in AGENT_ACTIONS
+            else "/"
+            if kind in {"sign_in", "logout"}
+            else "/#connections"
+        )
+        response = RedirectResponse(destination, status_code=303)
         if kind in {"sign_in", "logout"}:
-            session.agent_view = None
-            if isinstance(session.agent, HTTPAgentClient):
-                session.agent.reset()
-        if kind == "sign_in" and session.account is not None:
+            clear_user_workspace(session)
+            session.csrf = secrets.token_urlsafe(32)
+        if signed_in_now and session.account is not None:
+            token = session.account.session_token()
+            session.account_cookie_hash = hashlib.sha256(token.encode()).hexdigest()
             response.set_cookie(
                 "team2_session",
-                session.account.session_token(),
+                token,
                 httponly=True,
                 samesite="strict",
                 secure=secure_cookie,
                 max_age=3600,
             )
         elif kind == "logout":
+            sessions.pop(session_key, None)
+            response.delete_cookie(
+                "interface_session",
+                httponly=True,
+                samesite="strict",
+                secure=secure_cookie,
+            )
             response.delete_cookie(
                 "team2_session",
                 httponly=True,
@@ -534,9 +691,11 @@ def create_environment_app() -> FastAPI:
 
     def configured_session(
         token: str,
-    ) -> tuple[WorkflowClient, AgentClient | None, AccountClient | None]:
+    ) -> tuple[HTTPManualKickoffClient, AgentClient | None, AccountClient | None]:
         account = HTTPAccountClient(api_url, token=token)
-        workflow = HTTPWorkflowClient(api_url, account.session_token)
+        workflow = HTTPManualKickoffClient(
+            api_url, account.session_token, account.connection_set
+        )
         agent = session_agent_client(agent_url, api_url, account) if agent_url else None
         return workflow, agent, account
 
