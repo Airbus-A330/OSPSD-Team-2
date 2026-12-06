@@ -151,7 +151,8 @@ def create_app(
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; "
             "frame-src https://accounts.google.com/gsi/; connect-src 'self' "
-            "https://accounts.google.com/gsi/; style-src 'self'; frame-ancestors 'none'; "
+            "https://accounts.google.com/gsi/; "
+            "style-src 'self' https://accounts.google.com/gsi/style; frame-ancestors 'none'; "
             "form-action 'self'; base-uri 'none'"
         )
         response.headers["X-Content-Type-Options"] = "nosniff"
