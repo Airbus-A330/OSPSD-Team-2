@@ -623,3 +623,94 @@ def test_delivery_failure_diagnostics_are_sanitized(
         assert result["initial_deploy_http_status"] == 422
     assert posts == (2 if failure == "fallback" else 1)
     assert private not in evidence.read_text() + str(caught.value)
+
+
+@pytest.mark.parametrize("failure", ["", "exchange", "replace", "revoke"])
+def test_oidc_delivery_waits_for_health_and_requires_cleanup_and_revocation(
+    failure, monkeypatch, tmp_path, capsys
+):
+    from scripts import deploy_render
+
+    evidence = tmp_path / "delivery.json"
+    monkeypatch.setattr(
+        "sys.argv", ["deploy", "--image", IMAGE, "--evidence", str(evidence)]
+    )
+    for key, value in {
+        "SMOKE_AUTH_MODE": "oidc",
+        "RENDER_SERVICE_ID": "srv-controlled",
+        "RENDER_API_KEY": "test-render",
+        "CALENDAR_BASE_URL": "https://calendar.example",
+        "ACTIONS_ID_TOKEN_REQUEST_URL": "https://runner.example/token?api-version=2",
+        "ACTIONS_ID_TOKEN_REQUEST_TOKEN": "runner-test-token",
+    }.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.delenv("CALENDAR_API_TOKEN", raising=False)
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    assertion = "header.test.signature"
+    session = "ci." + "A" * 43
+    order = []
+    crud = calendar_transport([], failure=failure)
+
+    def handle(request):
+        path = request.url.path
+        order.append((request.method, path))
+        if request.url.host == "api.render.com":
+            if path.endswith("srv-controlled"):
+                return httpx.Response(
+                    200, json={"serviceDetails": {"url": "https://calendar.example"}}
+                )
+            if request.method == "POST":
+                return httpx.Response(201, json={"id": "dep-test"})
+            return httpx.Response(200, json={"status": "live"})
+        if path == "/readyz":
+            assert "authorization" not in request.headers
+            return httpx.Response(200)
+        if request.url.host == "runner.example":
+            assert request.url.params["api-version"] == "2"
+            assert (
+                request.url.params["audience"] == "ospsd-team-2:ms2:delivery:production"
+            )
+            assert request.headers["authorization"] == "Bearer runner-test-token"
+            return httpx.Response(200, json={"value": assertion})
+        if path == "/auth/ci/session" and request.method == "POST":
+            assert request.headers["authorization"] == "Bearer " + assertion
+            return httpx.Response(
+                401 if failure == "exchange" else 200, json={"access_token": session}
+            )
+        assert request.headers["authorization"] == "Bearer " + session
+        if path == "/auth/ci/session":
+            return httpx.Response(503 if failure == "revoke" else 204)
+        return crud.handle_request(request)
+
+    real_client = httpx.Client
+    monkeypatch.setattr(
+        httpx,
+        "Client",
+        lambda **kwargs: real_client(**kwargs, transport=httpx.MockTransport(handle)),
+    )
+    if failure:
+        with pytest.raises(SystemExit):
+            deploy_render.main()
+    else:
+        deploy_render.main()
+    report = json.loads(evidence.read_text())
+    assert report["outcome"] == ("failed" if failure else "successful")
+    assert (
+        order.index(("GET", "/readyz"))
+        < order.index(("GET", "/token"))
+        < order.index(("POST", "/auth/ci/session"))
+    )
+    if failure == "exchange":
+        assert report["failure_stage"] == "ci_session_exchange"
+        assert report["http_status"] == 401
+        assert "session_revocation" not in report and report["cleanup"] == "not_started"
+        assert ("POST", "/events") not in order
+    else:
+        assert order[-1] == ("DELETE", "/auth/ci/session")
+        assert report["cleanup"] == "confirmed"
+        assert report["session_revocation"] == (
+            "unconfirmed" if failure == "revoke" else "confirmed"
+        )
+    captured = capsys.readouterr()
+    for value in (assertion, session, "runner-test-token", "test-render"):
+        assert value not in evidence.read_text() + captured.out + captured.err

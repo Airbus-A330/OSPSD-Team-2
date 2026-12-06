@@ -11,8 +11,9 @@ from uuid import uuid4
 
 import httpx
 
+from scripts.ci_smoke_auth import authenticate
 from scripts.render_blueprint import render_blueprint
-from scripts.smoke_calendar import require, smoke_calendar
+from scripts.smoke_calendar import require, smoke_calendar, wait_for_readiness
 
 
 PENDING_DEPLOYS = {
@@ -217,7 +218,11 @@ def main() -> None:
         render_token = os.environ["RENDER_API_KEY"]
         calendar_token = os.environ.get("CALENDAR_API_TOKEN", "")
         require(bool(render_token.strip()), "Missing Render credential")
+        mode = os.getenv("SMOKE_AUTH_MODE", "manual")
         if args.health_path is None:
+            require(mode in {"manual", "oidc"}, "Invalid Calendar authentication mode")
+            report["smoke_auth"] = mode
+        if args.health_path is None and mode == "manual":
             require(
                 len(calendar_token) >= 32
                 and calendar_token.isascii()
@@ -258,9 +263,33 @@ def main() -> None:
                 base_url=url,
                 timeout=30,
                 trust_env=False,
-                headers={"Authorization": "Bearer " + calendar_token},
+                headers={"Authorization": "Bearer " + calendar_token}
+                if mode == "manual"
+                else {},
             ) as calendar:
-                smoke_calendar(calendar, report)
+                if mode == "oidc":
+                    _stage(report, "calendar_readiness")
+                    wait_for_readiness(calendar)
+                    _stage(report, "github_oidc")
+                    authenticate(calendar, report)
+                    _stage(report, "calendar_smoke")
+                    try:
+                        smoke_calendar(calendar, report, ready=True)
+                    finally:
+                        report["session_revocation"] = "unconfirmed"
+                        try:
+                            revoke = calendar.delete("/auth/ci/session")
+                            if revoke.status_code == 204:
+                                report["session_revocation"] = "confirmed"
+                        except httpx.HTTPError:
+                            pass  # Report revocation separately without hiding a CRUD failure.
+                    _stage(report, "ci_session_revocation")
+                    require(
+                        report["session_revocation"] == "confirmed",
+                        "Session revocation failed",
+                    )
+                else:
+                    smoke_calendar(calendar, report)
         report["outcome"] = "successful"
         report["reconciliation_required"] = False
     except (
