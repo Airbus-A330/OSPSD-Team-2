@@ -66,6 +66,9 @@ class ProviderConnectionStore:
         connection.execute(
             "CREATE TABLE IF NOT EXISTS connection_sets (set_id TEXT PRIMARY KEY, owner TEXT NOT NULL UNIQUE)"
         )
+        connection.execute(
+            "CREATE TABLE IF NOT EXISTS team6_storage_selections (owner TEXT PRIMARY KEY)"
+        )
         if not isinstance(connection, sqlite3.Connection):
             return
         columns = {
@@ -101,6 +104,44 @@ class ProviderConnectionStore:
                 (owner, connection_set_id),
             ).fetchone()
         return row is not None
+
+    def uses_team6(self, owner: str) -> bool:
+        """Existing accounts use Dropbox until they select their Team 6 connection."""
+        with transaction(self._database) as db:
+            return (
+                db.execute(
+                    "SELECT 1 FROM team6_storage_selections WHERE owner=$1", (owner,)
+                ).fetchone()
+                is not None
+            )
+
+    def select_storage(self, owner: str, *, team6: bool) -> None:
+        """Change the owner's storage choice and invalidate pending approvals atomically."""
+        with transaction(self._database, lock=Lock.PROVIDER) as db:
+            if team6:
+                if (
+                    db.execute(
+                        "SELECT 1 FROM provider_connections WHERE owner=$1 AND provider='storage_team6' AND status='connected'",
+                        (owner,),
+                    ).fetchone()
+                    is None
+                ):
+                    raise LookupError(
+                        "Team 6 storage is not configured for this account"
+                    )
+                result = db.execute(
+                    "INSERT INTO team6_storage_selections (owner) VALUES ($1) ON CONFLICT (owner) DO NOTHING",
+                    (owner,),
+                )
+            else:
+                result = db.execute(
+                    "DELETE FROM team6_storage_selections WHERE owner=$1", (owner,)
+                )
+            if result.rowcount:
+                db.execute(
+                    "UPDATE connection_sets SET set_id=$1 WHERE owner=$2",
+                    (uuid4().hex, owner),
+                )
 
     @staticmethod
     def _associated_data(owner: str, provider: str) -> bytes:

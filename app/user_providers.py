@@ -1,4 +1,4 @@
-"""Construct Calendar and Dropbox clients from one user's connections."""
+"""Construct kickoff provider clients from one user's connections."""
 
 import json
 import os
@@ -19,6 +19,7 @@ from app.google_calendar import GOOGLE_CALENDAR_SCOPES, GoogleCalendarProvider
 from app.provider_connections import ProviderConnection
 from app.providers import EventProvider
 from app.storage import create_document
+from app.storage_composition import team6_storage
 from app.workflow_composition import IssueTrackerCreator
 from app.workflows import IssueCreator, ProjectKickoffWorkflow
 
@@ -99,6 +100,35 @@ def user_trello_issue_creator(connection: ProviderConnection) -> Iterator[IssueC
 
 
 @contextmanager
+def _user_dropbox_storage(
+    connection: ProviderConnection, dropbox_app_key: str, dropbox_app_secret: str
+) -> Iterator[DocumentStorage]:
+    dropbox_info = _credentials(connection)
+    refresh_token = dropbox_info.get("refresh_token", "")
+    if not refresh_token or not dropbox_app_key or not dropbox_app_secret:
+        raise ValueError("Storage connection is incomplete")
+    access_token = dropbox_info.get("access_token")
+    expiration = (
+        datetime.fromtimestamp(connection.expires_at, timezone.utc).replace(tzinfo=None)
+        if connection.expires_at is not None
+        else None
+    )
+    sdk = dropbox.Dropbox(
+        oauth2_access_token=access_token,
+        oauth2_access_token_expiration=expiration,
+        oauth2_refresh_token=refresh_token,
+        app_key=dropbox_app_key,
+        app_secret=dropbox_app_secret,
+        max_retries_on_error=0,
+        max_retries_on_rate_limit=0,
+    )
+    try:
+        yield DropboxDocumentStorage(DropboxClient(dbx=sdk))
+    finally:
+        sdk.close()
+
+
+@contextmanager
 def user_workflow_builder(
     connections: Mapping[str, ProviderConnection],
     *,
@@ -114,32 +144,17 @@ def user_workflow_builder(
     adapter must accept the selected user's connection; no environment fallback
     is used. Provider SDKs own refresh of short-lived access tokens.
     """
-    dropbox_info = _credentials(connections["storage"])
-    refresh_token = dropbox_info.get("refresh_token", "")
-    if not refresh_token or not dropbox_app_key or not dropbox_app_secret:
-        raise ValueError("Storage connection is incomplete")
     with ExitStack() as stack:
         issue_creator = stack.enter_context(issue_builder(connections["issue_tracker"]))
         calendar = CalendarServiceAdapter(
             stack.enter_context(user_calendar_provider(connections["calendar"]))
         )
-        access_token = dropbox_info.get("access_token")
-        expiration = (
-            datetime.fromtimestamp(
-                connections["storage"].expires_at, timezone.utc
-            ).replace(tzinfo=None)
-            if connections["storage"].expires_at is not None
-            else None
-        )
-        sdk = dropbox.Dropbox(
-            oauth2_access_token=access_token,
-            oauth2_access_token_expiration=expiration,
-            oauth2_refresh_token=refresh_token,
-            app_key=dropbox_app_key,
-            app_secret=dropbox_app_secret,
-            max_retries_on_error=0,
-            max_retries_on_rate_limit=0,
-        )
-        stack.callback(sdk.close)
-        storage = DropboxDocumentStorage(DropboxClient(dbx=sdk))
+        if "storage_team6" in connections:
+            storage = team6_storage(_credentials(connections["storage_team6"]))
+        else:
+            storage = stack.enter_context(
+                _user_dropbox_storage(
+                    connections["storage"], dropbox_app_key, dropbox_app_secret
+                )
+            )
         yield ProjectKickoffWorkflow(calendar, _StorageCreator(storage), issue_creator)

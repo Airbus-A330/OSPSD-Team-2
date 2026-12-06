@@ -18,3 +18,5 @@ button.secondary { background: #fff; color: #155d55; } button:disabled { opacity
 .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; } .stat { margin: 0; padding: 20px; } .stat .value { font-size: 2rem; font-weight: 750; margin: 4px 0; }
 table { border-collapse: collapse; width: 100%; } th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid #d5ded6; }
 @media (max-width: 680px) { .stats { grid-template-columns: 1fr 1fr; } }
+
+input[type="radio"] { width: auto; margin: 0 6px 0 0; }

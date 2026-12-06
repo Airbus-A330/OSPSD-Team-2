@@ -78,10 +78,14 @@ class UserWorkflowResolver:
         """Resolve all three connections before creating any provider client."""
         if not self.permission(owner, connection_set_id):
             raise PermissionError("Connection set unavailable")
+        storage = "storage_team6" if self._store.uses_team6(owner) else "storage"
         connections = {
             provider: resolve_connection(self._store, owner, provider)
-            for provider in ("calendar", "storage", "issue_tracker")
+            for provider in ("calendar", storage, "issue_tracker")
         }
+        # Resolution may overlap a switch or reconnect. Dispatch only the approved snapshot.
+        if not self.permission(owner, connection_set_id):
+            raise PermissionError("Connection set changed")
         with self._build(connections) as workflow:
             yield workflow
 

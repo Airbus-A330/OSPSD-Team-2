@@ -283,3 +283,27 @@ Dropbox would conflict. Repeating an accepted path still yields 409 on conflict.
 This does not promise identical Unicode normalization/case-folding across
 providers or atomic concurrent creation. Existing mixed-case files are not
 renamed or migrated; inspect them before submitting a lowercase replacement.
+
+### Link a Team 6 bucket to a signed-in user
+
+For the signed-in workflow, provision the user's own bucket once. An operator
+with access to the API database runs the following in the API environment.
+Verify the intended owner and their bucket first. The owner can obtain their
+current non-secret connection-set ID from the authenticated connections response
+or from the expected effects of their latest agent proposal.
+
+Supply the five `S3_*` settings from the Team 6 configuration table above for
+that user's bucket through a private operator environment. For Google Cloud
+Storage use its S3-compatible endpoint and the bucket's authorized HMAC key pair.
+Never paste private keys into chat, the UI, or a PR.
+
+```sh
+python -m app.provision_team6 CURRENT_CONNECTION_SET_ID
+```
+
+The command stores credentials encrypted, bound to that owner. Refresh account
+status in the browser to enable the Team 6 option. Provisioning does not test
+bucket permissions or switch the user's choice. To rotate keys, rerun with
+fresh values and the current connection-set ID. To remove the grant, run the
+same command with `--unlink`. If the removed grant was selected, execution
+stops until the user chooses Dropbox or gets a new bucket connection.

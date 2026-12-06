@@ -1,5 +1,6 @@
 """HTTP adapter for Team 2 identity and provider-connection endpoints."""
 
+from typing import Literal
 from urllib.parse import quote, urlsplit
 
 import httpx
@@ -14,7 +15,7 @@ from interface.clients import (
 
 PROVIDER_LABELS = {
     "calendar": "Calendar",
-    "storage": "Cloud Storage",
+    "storage": "Dropbox",
     "issue_tracker": "Issue Tracker",
 }
 
@@ -34,11 +35,17 @@ class _ProviderStatus(BaseModel):
     needs_reconnect: bool
 
 
+class _StorageOptions(BaseModel):
+    selected: Literal["dropbox", "team6"]
+    team6_bucket: StrictStr | None
+
+
 class _ConnectionResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     connection_set_id: StrictStr
     providers: dict[str, _ProviderStatus | None]
+    storage_options: _StorageOptions | None = None
 
 
 class _AuthorizationResponse(BaseModel):
@@ -113,7 +120,9 @@ class HTTPAccountClient:
         """Read sanitized provider states for the authenticated user."""
         if not self._token:
             return AccountView(False, "Signed out")
-        response = await self._request("GET", "/connections", allow_unauthorized=True)
+        response = await self._request(
+            "GET", "/connections?storage_options=true", allow_unauthorized=True
+        )
         if response.status_code == 401:
             self._token = ""
             return AccountView(False, "Session expired")
@@ -137,7 +146,14 @@ class HTTPAccountClient:
                 connections.append(
                     ConnectionView(provider, "connected", f"{label} is connected.")
                 )
-        return AccountView(True, "Google account", tuple(connections))
+        options = payload.storage_options
+        return AccountView(
+            True,
+            "Google account",
+            tuple(connections),
+            options.selected if options else None,
+            options.team6_bucket if options else None,
+        )
 
     async def usage(self) -> UsageView | None:
         """Read aggregate usage counts, or ``None`` when not signed in."""
@@ -186,6 +202,15 @@ class HTTPAccountClient:
         """Disconnect only the authenticated user's selected provider."""
         self._require_provider(provider)
         await self._request("DELETE", f"/connections/{quote(provider, safe='')}")
+        return await self.status()
+
+    async def select_storage(self, implementation: str) -> AccountView:
+        """Select document storage through the authenticated API."""
+        await self._request(
+            "PUT",
+            "/connections/storage/implementation",
+            json={"implementation": implementation},
+        )
         return await self.status()
 
     async def update_target(self, provider: str, target: str) -> AccountView:

@@ -695,3 +695,17 @@ Do not modify the public API merely to match an external provider's representati
   before callers need date-time comparison or conversion guarantees.
 - The Level 5 error contract above is frozen; provider translation and HTTP
   integration must implement it without exposing provider-specific details.
+
+### Kickoff document storage selection
+
+`PUT /connections/storage/implementation` requires the caller's Team 2 session
+and JSON with one field, `implementation` (`dropbox` or `team6`). Success returns
+204. Selecting Team 6 without an owned bucket connection returns 409. An invalid
+choice returns 400. Existing accounts default to Dropbox. Switching preserves
+both providers' grants and rotates the owner's connection-set ID, so proposals
+approved for a previous destination cannot execute against the new one.
+
+`GET /connections?storage_options=true` adds a `storage_options` object with
+`selected` and `team6_bucket` (a display name or null). The existing
+`providers.storage` status and OAuth routes describe the Dropbox connection.
+Calendar and issue-tracker choices are independent of document storage.

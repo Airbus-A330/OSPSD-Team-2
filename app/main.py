@@ -94,7 +94,7 @@ def create_app(
     application.state.oauth_states = oauth_states
     dropbox_app_key = dropbox_app_key or os.getenv("DROPBOX_APP_KEY", "")
     dropbox_app_secret = dropbox_app_secret or os.getenv("DROPBOX_APP_SECRET", "")
-    if connections is not None and dropbox_app_key and dropbox_app_secret:
+    if connections is not None:
         application.state.workflow_resolver = configured_resolver(
             connections,
             dropbox_app_key=dropbox_app_key,
