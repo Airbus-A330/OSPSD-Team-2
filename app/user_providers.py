@@ -5,22 +5,21 @@ import os
 from datetime import datetime, timezone
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import AbstractContextManager, ExitStack, contextmanager
-from dataclasses import dataclass
 
 import dropbox  # type: ignore[import-untyped]
-from cloud_storage_api import DocumentStorage, FileInfo
+from cloud_storage_api import DocumentStorage
 from dropbox_client_impl import DropboxClient, DropboxDocumentStorage
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build  # type: ignore[import-untyped]
 from team_4_issue_tracker_trello import TrelloIssueProvider
 
 from app.calendar_service import CalendarServiceAdapter
+from app.gcs_kickoff import GCS_SCOPE, google_kickoff_creator, google_storage_client
 from app.google_calendar import GOOGLE_CALENDAR_SCOPES, GoogleCalendarProvider
 from app.provider_connections import ProviderConnection
 from app.providers import EventProvider
-from app.storage import create_document
 from app.storage_composition import team6_storage
-from app.workflow_composition import IssueTrackerCreator
+from app.workflow_composition import IssueTrackerCreator, StorageCreator
 from app.workflows import IssueCreator, ProjectKickoffWorkflow
 
 
@@ -34,14 +33,6 @@ def _credentials(connection: ProviderConnection) -> dict[str, str]:
     ):
         raise ValueError("Invalid provider connection")
     return value
-
-
-@dataclass(frozen=True)
-class _StorageCreator:
-    storage: DocumentStorage
-
-    def create(self, path: str, content: bytes) -> FileInfo:
-        return create_document(self.storage, path, content)
 
 
 @contextmanager
@@ -150,11 +141,21 @@ def user_workflow_builder(
             stack.enter_context(user_calendar_provider(connections["calendar"]))
         )
         if "storage_team6" in connections:
-            storage = team6_storage(_credentials(connections["storage_team6"]))
+            grant = connections["storage_team6"]
+            credentials = _credentials(grant)
+            if GCS_SCOPE in grant.scopes.split():
+                client = stack.enter_context(
+                    google_storage_client(credentials.get("token", ""))
+                )
+                storage = google_kickoff_creator(client, grant.account_id)
+            else:
+                storage = StorageCreator(team6_storage(credentials))
         else:
-            storage = stack.enter_context(
-                _user_dropbox_storage(
-                    connections["storage"], dropbox_app_key, dropbox_app_secret
+            storage = StorageCreator(
+                stack.enter_context(
+                    _user_dropbox_storage(
+                        connections["storage"], dropbox_app_key, dropbox_app_secret
+                    )
                 )
             )
-        yield ProjectKickoffWorkflow(calendar, _StorageCreator(storage), issue_creator)
+        yield ProjectKickoffWorkflow(calendar, storage, issue_creator)

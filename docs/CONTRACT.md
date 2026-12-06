@@ -713,7 +713,15 @@ approved for a previous destination cannot execute against the new one.
 Calendar and issue-tracker choices are independent of document storage.
 
 
-The account card uses authenticated `PUT /connections/team6/bucket` to link
+The account card starts personal bucket OAuth with authenticated
+`POST /connections/team6/bucket/authorize` and JSON containing `bucket`.
+It returns an `authorization_url`. A single-use PKCE state binds the bucket,
+signed-in owner and connection revision to the registered Google callback.
+The callback checks the consenting user's bucket permissions before saving any
+grant. Insufficient permission returns 403 and preserves the previous connection.
+A successful link invalidates approvals for the previous destination.
+
+The legacy authenticated `PUT /connections/team6/bucket` still links
 the signed-in owner's assigned API-configured bucket. It accepts no credential
 or destination from the client. Success returns 204, an unassigned owner gets
 403, and incomplete server settings return 503. Repeating a successful link

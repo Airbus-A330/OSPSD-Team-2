@@ -191,12 +191,21 @@ class ProviderConnectionStore:
         value: ProviderConnection,
         *,
         replace: bool = True,
+        expected_revision: str | None = None,
     ) -> None:
         """Create or replace an owner's provider connection."""
         associated_data = self._associated_data(owner, provider)
         nonce = os.urandom(12)
         ciphertext = self._cipher.encrypt(nonce, value.credential, associated_data)
         with transaction(self._database, lock=Lock.PROVIDER) as connection:
+            if (
+                expected_revision is not None
+                and not connection.execute(
+                    f"SELECT 1 FROM ({_CURRENT_SETS}) AS sets WHERE owner=$1 AND revision=$2",
+                    (owner, expected_revision),
+                ).fetchone()
+            ):
+                raise ValueError("Connections changed during authorization")
             result = connection.execute(
                 """INSERT INTO provider_connections
                    (owner, provider, account_id, scopes, expires_at, nonce, credential)

@@ -17,6 +17,8 @@ class OAuthAttempt:
     owner: str
     provider: str
     verifier: str = field(repr=False)
+    bucket: str = ""
+    revision: str = ""
 
 
 class OAuthStateStore:
@@ -36,17 +38,26 @@ class OAuthStateStore:
         )""")
 
     def create(
-        self, owner: str, provider: str, *, now: int | None = None
+        self,
+        owner: str,
+        provider: str,
+        *,
+        bucket: str = "",
+        revision: str = "",
+        now: int | None = None,
     ) -> tuple[str, str]:
         """Create a five-minute attempt and return its state and PKCE verifier."""
         if not owner or not provider:
             raise ValueError("Owner and provider are required")
         current = int(time.time()) if now is None else now
         state = secrets.token_urlsafe(32)
+        if provider == "storage_team6":
+            state = "gcs." + state
         verifier = secrets.token_urlsafe(64)
         digest = hashlib.sha256(state.encode()).digest()
         nonce = os.urandom(12)
-        encrypted = self._cipher.encrypt(nonce, verifier.encode(), digest)
+        payload = "\0".join((verifier, bucket, revision)) if bucket else verifier
+        encrypted = self._cipher.encrypt(nonce, payload.encode(), digest)
         with transaction(self._database) as db:
             db.execute("DELETE FROM oauth_attempts WHERE expires_at <= $1", (current,))
             db.execute(
@@ -70,5 +81,7 @@ class OAuthStateStore:
             ).fetchone()
             if row is None:
                 raise ValueError("Invalid authorization attempt")
-        verifier = self._cipher.decrypt(row[1], row[2], digest).decode()
-        return OAuthAttempt(row[0], provider, verifier)
+        payload = self._cipher.decrypt(row[1], row[2], digest).decode()
+        verifier, _, target = payload.partition("\0")
+        bucket, _, revision = target.partition("\0")
+        return OAuthAttempt(row[0], provider, verifier, bucket, revision)

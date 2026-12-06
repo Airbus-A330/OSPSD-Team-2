@@ -432,21 +432,25 @@ def create_app(
                         raise HTTPException(
                             409, "Sign in before connecting Google Cloud."
                         )
-                    try:
-                        session.account_view = (
-                            await session.account.set_team6_connection(
-                                connected=kind == "connect_team6"
+                    if kind == "disconnect_team6":
+                        session.account_view = await session.account.disconnect_bucket()
+                    else:
+                        try:
+                            authorization_url = await session.account.authorize_bucket(
+                                form.get("bucket", "").strip()
                             )
-                        )
-                    except httpx.HTTPStatusError as exc:
-                        if kind == "connect_team6" and exc.response.status_code == 403:
-                            session.team6_notice = "No Google Cloud bucket has been assigned to this account. Give the project operator the connection-set ID in the Google Cloud Storage card."
-                        elif (
-                            kind == "connect_team6" and exc.response.status_code == 503
-                        ):
-                            session.team6_notice = "Google Cloud storage settings are incomplete or unavailable. Ask the project operator to check the API service."
+                        except httpx.HTTPStatusError as exc:
+                            if exc.response.status_code in {400, 422}:
+                                session.team6_notice = "Enter an existing bucket name without gs:// or a file path."
+                            else:
+                                raise
                         else:
-                            raise
+                            return HTMLResponse(
+                                templates.get_template("connect.html").render(
+                                    authorization_url=authorization_url,
+                                    provider_label="Google Cloud Storage",
+                                )
+                            )
                 elif kind == "select_storage":
                     if (
                         session.account_view is None
@@ -463,7 +467,7 @@ def create_app(
                     previous = session.account_view.storage_implementation
                     session.account_view = await session.account.select_storage(choice)
                     if choice == "team6" and not session.account_view.team6_bucket:
-                        session.notice = "Team 6 selected. Link your bucket before starting a kickoff."
+                        session.notice = "Team 6 selected. Connect your Google Cloud bucket before starting a kickoff."
                     elif choice != previous:
                         session.notice = "Document storage changed. Request a new proposal before approving a kickoff."
                 elif kind == "sign_in":
