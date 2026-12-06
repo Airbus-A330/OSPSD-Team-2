@@ -68,6 +68,7 @@ class BrowserSession:
     result: ExecutionView | None = None
     executing: bool = False
     notice: str = ""
+    team6_notice: str = ""
     workflow: WorkflowClient | HTTPManualKickoffClient | None = None
     manual_proposal: ManualProposal | None = None
     agent: AgentClient | None = None
@@ -346,6 +347,7 @@ def create_app(
             )
         session.notice = ""
         signed_in_now = False
+        session.team6_notice = ""
 
         if kind == "review":
             if session.result is not None or session.manual_proposal is not None:
@@ -547,6 +549,8 @@ def create_app(
         elif kind in {
             "account_status",
             "select_storage",
+            "connect_team6",
+            "disconnect_team6",
             "sign_in",
             "reconnect",
             "disconnect",
@@ -561,6 +565,30 @@ def create_app(
             try:
                 if kind == "account_status":
                     await restore_account(session)
+                elif kind in {"connect_team6", "disconnect_team6"}:
+                    if not session.account_view or not session.account_view.signed_in:
+                        raise HTTPException(
+                            409, "Sign in before connecting Google Cloud."
+                        )
+                    if kind == "disconnect_team6":
+                        session.account_view = await session.account.disconnect_bucket()
+                    else:
+                        try:
+                            authorization_url = await session.account.authorize_bucket(
+                                form.get("bucket", "").strip()
+                            )
+                        except httpx.HTTPStatusError as exc:
+                            if exc.response.status_code in {400, 422}:
+                                session.team6_notice = "Enter an existing bucket name without gs:// or a file path."
+                            else:
+                                raise
+                        else:
+                            return HTMLResponse(
+                                templates.get_template("connect.html").render(
+                                    authorization_url=authorization_url,
+                                    provider_label="Google Cloud Storage",
+                                )
+                            )
                 elif kind == "select_storage":
                     if (
                         session.account_view is None
@@ -576,7 +604,9 @@ def create_app(
                         )
                     previous = session.account_view.storage_implementation
                     session.account_view = await session.account.select_storage(choice)
-                    if choice != previous:
+                    if choice == "team6" and not session.account_view.team6_bucket:
+                        session.notice = "Team 6 selected. Connect your Google Cloud bucket before starting a kickoff."
+                    elif choice != previous:
                         session.notice = "Document storage changed. Request a new proposal before approving a kickoff."
                 elif kind == "sign_in":
                     credential = form.get("credential", "")

@@ -15,7 +15,8 @@ approval of an exact proposal before any provider write. See the
    storage, and Trello. Select **Continue to …** to review permissions on the
    provider's site. After returning, check the reported connection status.
    Use **Refresh account status** if it has not updated. Set your Trello list
-   ID, and choose Dropbox or an [operator-linked Team 6 bucket](STORAGE.md#link-a-team-6-bucket-to-a-signed-in-user).
+   ID, and choose Dropbox or Team 6. For Team 6, connect your own Google Cloud
+   bucket or use an existing [operator-linked bucket](STORAGE.md#link-a-team-6-bucket-to-a-signed-in-user).
 3. Use **Assistant** to prepare a kickoff or check an existing one. Check the
    target, document text, and event times before selecting **Approve this exact
    version**. Request changes or reject if anything is wrong.
@@ -306,7 +307,11 @@ private runtime configuration, persistence and remaining cloud-release gates.
 
 ### Test both kickoff storage options
 
-Sign in and open **Account → Document storage for kickoff**. Choose **Dropbox**
+Sign in and open **Connections**. On the **Google Cloud Storage** card, enter your existing bucket name,
+select **Connect Google Cloud**, and grant access with a Google account that
+can read and create objects in that bucket. Return and select **Refresh account
+status**. Check that the displayed bucket
+name matches your test bucket. Under **Document storage for kickoff**, choose **Dropbox**
 or **Team 6 cloud storage** and select **Save storage choice** before requesting
 a new agent proposal. Both options use your connected Google Calendar and Trello
 list. A bucket hosted on Google Cloud Storage uses the Team 6 option.
@@ -315,5 +320,5 @@ Google Calendar authorization alone does not grant access to that bucket.
 To test each option, request a kickoff using a unique lowercase document path,
 review and approve it, then verify the document in the selected Dropbox account
 or bucket and the corresponding calendar event and Trello card. Switch storage
-and request a fresh proposal for the second run. If Team 6 is unavailable for
-your account, follow the [bucket setup instructions](STORAGE.md#link-a-team-6-bucket-to-a-signed-in-user).
+and request a fresh proposal for the second run. If Google denies access, check the account and
+bucket name, then reconnect. See the [storage setup guide](STORAGE.md#link-a-team-6-bucket-to-a-signed-in-user).

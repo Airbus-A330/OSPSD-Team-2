@@ -7,12 +7,16 @@ import time
 from typing import Literal
 from urllib.parse import urlsplit
 
+import httpx
+
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, StrictStr
 
+from app.gcs_kickoff import can_use_bucket, google_storage_client
 from app.identity_http import identity
 from app.oauth_state import OAuthStateStore
+from app.provision_team6 import bucket_connection
 from app.provider_oauth import OAuthError, ProviderOAuth
 from app.provider_connections import (
     ProviderConnection,
@@ -90,6 +94,33 @@ def authorize(
         ) from None
 
 
+class BucketSelection(BaseModel):
+    """Existing Google Cloud Storage bucket the user wants to authorize."""
+
+    model_config = ConfigDict(extra="forbid")
+    bucket: StrictStr = Field(
+        min_length=3, max_length=222, pattern=r"^[a-z0-9][a-z0-9._-]*[a-z0-9]$"
+    )
+
+
+@router.post("/team6/bucket/authorize")
+def authorize_google_bucket(
+    body: BucketSelection, request: Request, owner: str = Depends(identity)
+) -> dict[str, str]:
+    """Bind a bucket and the initiating owner to a single Google consent attempt."""
+    try:
+        oauth = ProviderOAuth("storage_team6")
+        state, verifier = _oauth_states(request).create(
+            owner,
+            "storage_team6",
+            bucket=body.bucket,
+            revision=_store(request).connection_set(owner),
+        )
+        return {"authorization_url": oauth.authorization_url(state, verifier)}
+    except OAuthError:
+        raise HTTPException(503, "Google Cloud authorization is unavailable") from None
+
+
 @router.get("/{provider}/callback")
 def callback(
     provider: Provider,
@@ -100,41 +131,56 @@ def callback(
 ) -> RedirectResponse:
     """Consume provider state and persist credentials for its stored owner."""
     try:
-        attempt = _oauth_states(request).consume(state, provider)
+        # Both Google scopes use the registered Google callback. Only a matching,
+        # single-use stored state can choose a provider, bucket and application owner.
+        kind = (
+            "storage_team6"
+            if provider == "calendar" and state.startswith("gcs.")
+            else provider
+        )
+        attempt = _oauth_states(request).consume(state, kind)
         if error or not code or len(code) > 4096:
             raise ValueError("Authorization denied")
-        oauth = ProviderOAuth(provider)
+        oauth = ProviderOAuth(kind)
         values = oauth.exchange(state, attempt.verifier, code)
         expires_in = values.pop("_expires_in", None)
         expires_at = int(time.time()) + int(expires_in) if expires_in else None
         store = _store(request)
-        existing = store.get(attempt.owner, provider)
-        target = (
-            "primary"
-            if provider == "calendar"
-            else (
-                (values.pop("_account_id", "") or "dropbox")
-                if provider == "storage"
-                else existing.account_id
-                if existing is not None
-                else ""
-            )
-        )
+        if kind == "storage_team6":
+            target = attempt.bucket
+            with google_storage_client(values.get("token", "")) as client:
+                if not can_use_bucket(client, target):
+                    raise HTTPException(
+                        403,
+                        "Google could not confirm object read and create permissions on this bucket. Check its name and Google account, then connect again.",
+                    )
+        elif kind == "calendar":
+            target = "primary"
+        elif kind == "storage":
+            target = values.pop("_account_id", "") or "dropbox"
+        else:
+            existing = store.get(attempt.owner, kind)
+            target = existing.account_id if existing else ""
         store.connect(
             attempt.owner,
-            provider,
+            kind,
             ProviderConnection(
                 target,
                 oauth.scopes,
                 expires_at,
                 json.dumps(values, separators=(",", ":")).encode(),
             ),
+            expected_revision=attempt.revision or None,
         )
         return RedirectResponse(
             authorization_return_url(),
             status_code=303,
             headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
         )
+    except httpx.HTTPError:
+        raise HTTPException(
+            502, "Google Cloud could not verify bucket access. Try connecting again."
+        ) from None
     except (ValueError, OAuthError):
         raise HTTPException(
             status_code=400, detail="Provider authorization failed"
@@ -243,12 +289,29 @@ def select_storage(
     body: StorageSelection, request: Request, owner: str = Depends(identity)
 ) -> None:
     """Switch the owner's document destination without disconnecting any account."""
-    try:
-        _store(request).select_storage(owner, team6=body.implementation == "team6")
-    except LookupError:
+    _store(request).select_storage(owner, team6=body.implementation == "team6")
+
+
+@router.put("/team6/bucket", status_code=204)
+def connect_team6_bucket(request: Request, owner: str = Depends(identity)) -> None:
+    """Attach the API's configured bucket only to the operator-designated owner."""
+    if owner != os.getenv("TEAM6_BUCKET_OWNER_ID", "").strip():
         raise HTTPException(
-            409, detail="Team 6 storage is not configured for this account"
+            403, "No Google Cloud bucket has been assigned to this account."
+        )
+    try:
+        grant = bucket_connection(os.environ)
+    except ValueError:
+        raise HTTPException(
+            503, "Google Cloud storage settings are incomplete or invalid."
         ) from None
+    _store(request).connect(owner, "storage_team6", grant, replace=False)
+
+
+@router.delete("/team6/bucket", status_code=204)
+def disconnect_team6_bucket(request: Request, owner: str = Depends(identity)) -> None:
+    """Unlink only the caller's bucket and invalidate its existing approvals."""
+    _store(request).disconnect(owner, "storage_team6")
 
 
 @router.get("")

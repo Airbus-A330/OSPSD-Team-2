@@ -184,6 +184,17 @@ class HTTPAccountClient:
         response = await self._request(
             "POST", f"/connections/{quote(provider, safe='')}/authorize"
         )
+        return self._authorization_url(response)
+
+    async def authorize_bucket(self, bucket: str) -> str:
+        """Request consent to access the user's chosen Google Cloud bucket."""
+        response = await self._request(
+            "POST", "/connections/team6/bucket/authorize", json={"bucket": bucket}
+        )
+        return self._authorization_url(response)
+
+    @staticmethod
+    def _authorization_url(response: httpx.Response) -> str:
         url = _AuthorizationResponse.model_validate(response.json()).authorization_url
         parsed = urlsplit(url)
         if (
@@ -202,6 +213,11 @@ class HTTPAccountClient:
         """Disconnect only the authenticated user's selected provider."""
         self._require_provider(provider)
         await self._request("DELETE", f"/connections/{quote(provider, safe='')}")
+        return await self.status()
+
+    async def disconnect_bucket(self) -> AccountView:
+        """Remove the signed-in user's bucket grant."""
+        await self._request("DELETE", "/connections/team6/bucket")
         return await self.status()
 
     async def select_storage(self, implementation: str) -> AccountView:

@@ -1,6 +1,7 @@
 """Owner-scoped storage switching through the browser, API and kickoff resolver."""
 
 import base64
+import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
@@ -57,10 +58,12 @@ def test_storage_selection_round_trip_and_approval_binding(tmp_path, monkeypatch
         csrf = Inputs(ui.get("/").text).values["csrf"]
         return ui.post("/action", data={"csrf": csrf, "action": action, **fields})
 
-    assert 'value="team6"  disabled' in submit("account_status").text
+    team6_radio = re.search(
+        r'<input\b[^>]*value="team6"[^>]*>', submit("account_status").text
+    )
+    assert team6_radio and "disabled" not in team6_radio.group()
     old_set = store.connection_set(owner)
     path = "/connections/storage/implementation"
-    assert client.put(path, json={"implementation": "team6"}).status_code == 409
     assert client.put(path, json={"implementation": "unknown"}).status_code == 400
     assert store.permission(owner, old_set)
     store.connect(owner, "storage_team6", bucket_connection(SETTINGS))
@@ -95,7 +98,34 @@ def test_storage_selection_round_trip_and_approval_binding(tmp_path, monkeypatch
     assert client.get("/connections?storage_options=true").json()[
         "storage_options"
     ] == {"selected": "dropbox", "team6_bucket": None}
-    assert client.put(path, json={"implementation": "team6"}).status_code == 409
+    for provider in ("calendar", "storage", "issue_tracker"):
+        store.connect(owner, provider, ProviderConnection(provider, "", None, b"{}"))
+    page = submit("select_storage", implementation="team6").text
+    assert 'value="team6" checked' in page
+    assert "Bucket setup required" in page
+    status = client.get("/connections?storage_options=true").json()
+    assert status["storage_options"] == {"selected": "team6", "team6_bucket": None}
+    assert 'name="bucket"' in page
+    assert "bucket-a" not in page
+    with pytest.raises(PermissionError):
+        store.storage_destination(owner, status["connection_set_id"])
+    with (
+        pytest.raises(LookupError),
+        resolver.workflow(owner, status["connection_set_id"]),
+    ):
+        pass
+    assert (
+        'value="dropbox" checked'
+        in submit("select_storage", implementation="dropbox").text
+    )
+    assert not store.permission(owner, status["connection_set_id"])
+    submit("select_storage", implementation="team6")
+    store.connect(
+        owner, "storage_team6", bucket_connection({**SETTINGS, "S3_BUCKET": "bucket-b"})
+    )
+    page = submit("account_status").text
+    assert 'value="team6" checked' in page and "bucket-b" in page
+    assert "Bucket setup required" not in page
     owner = "a"
     assert (
         'value="dropbox" checked'
@@ -108,6 +138,31 @@ def test_storage_selection_round_trip_and_approval_binding(tmp_path, monkeypatch
     ):
         pass
     assert store.get(owner, "storage_team6") is not None
+
+
+def test_legacy_assigned_bucket_api_still_isolates_owners(tmp_path, monkeypatch):
+    store = ProviderConnectionStore(tmp_path / "connections.sqlite", b"k" * 32)
+    api = create_app(connections=store)
+    owner = "owner-a"
+    api.dependency_overrides[identity] = lambda: owner
+    client = TestClient(api)
+    path = "/connections/team6/bucket"
+    for name, value in SETTINGS.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("TEAM6_BUCKET_OWNER_ID", owner)
+    assert client.put(path).status_code == 204
+    revision = store.connection_set(owner)
+    assert client.put(path).status_code == 204
+    assert store.permission(owner, revision)
+    owner = "other"
+    assert client.put(path).status_code == 403
+    assert client.delete(path).status_code == 204
+    assert store.permission("owner-a", revision)
+    owner = "owner-a"
+    assert client.delete(path).status_code == 204
+    assert not store.permission(owner, revision)
+    monkeypatch.delenv("S3_SECRET_KEY")
+    assert client.put(path).status_code == 503
 
 
 def test_selected_bucket_writes_through_the_team6_package(tmp_path, monkeypatch):

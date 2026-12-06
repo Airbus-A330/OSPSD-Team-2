@@ -700,7 +700,9 @@ Do not modify the public API merely to match an external provider's representati
 
 `PUT /connections/storage/implementation` requires the caller's Team 2 session
 and JSON with one field, `implementation` (`dropbox` or `team6`). Success returns
-204. Selecting Team 6 without an owned bucket connection returns 409. An invalid
+204, including when the caller selects Team 6 before linking a bucket. An unlinked
+Team 6 selection blocks hosted kickoff proposals and execution until the owner
+links a bucket or selects Dropbox. An invalid
 choice returns 400. Existing accounts default to Dropbox. Switching preserves
 both providers' grants and rotates the owner's connection-set ID, so proposals
 approved for a previous destination cannot execute against the new one.
@@ -710,6 +712,22 @@ approved for a previous destination cannot execute against the new one.
 `providers.storage` status and OAuth routes describe the Dropbox connection.
 Calendar and issue-tracker choices are independent of document storage.
 
+
+The account card starts personal bucket OAuth with authenticated
+`POST /connections/team6/bucket/authorize` and JSON containing `bucket`.
+It returns an `authorization_url`. A single-use PKCE state binds the bucket,
+signed-in owner and connection revision to the registered Google callback.
+The callback checks the consenting user's bucket permissions before saving any
+grant. Insufficient permission returns 403 and preserves the previous connection.
+A successful link invalidates approvals for the previous destination.
+
+The legacy authenticated `PUT /connections/team6/bucket` still links
+the signed-in owner's assigned API-configured bucket. It accepts no credential
+or destination from the client. Success returns 204, an unassigned owner gets
+403, and incomplete server settings return 503. Repeating a successful link
+preserves the grant and pending approvals. `DELETE /connections/team6/bucket`
+returns 204 and removes only the caller's local grant, invalidating the
+connection-set ID when a grant existed. Neither operation changes the preference.
 
 ### Storage revision on a kickoff approval
 

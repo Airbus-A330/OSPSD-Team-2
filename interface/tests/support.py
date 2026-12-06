@@ -171,6 +171,14 @@ class FakeAccount:
         self.actions.append(("disconnect", provider))
         return self._connected("disconnected")
 
+    async def authorize_bucket(self, bucket: str) -> str:
+        self.actions.append(("team6_authorize", bucket))
+        return "https://accounts.example/authorize"
+
+    async def disconnect_bucket(self) -> AccountView:
+        self.actions.append(("team6_disconnect", ""))
+        return self.view
+
     async def select_storage(self, implementation: str) -> AccountView:
         self.actions.append(("select_storage", implementation))
         return self.view

@@ -285,11 +285,22 @@ renamed or migrated; inspect them before submitting a lowercase replacement.
 
 ### Link a Team 6 bucket to a signed-in user
 
-For the signed-in workflow, provision the user's own bucket once. An operator
-with access to the API database runs the following in the API environment.
-Verify the intended owner and their bucket first. The owner can obtain their
-current non-secret connection-set ID from the authenticated connections response
-or from the expected effects of their latest agent proposal.
+The browser accepts the name of an existing bucket. The user grants Google
+Cloud Storage read/write access with their own Google account. Before saving
+the encrypted user grant, the callback checks `storage.objects.get` and
+`storage.objects.create` on that bucket. Team 6's shared document creation
+uses the user's OAuth token for Google object metadata and conditional uploads.
+Each user can reconnect to change their bucket, or disconnect locally.
+
+The application reuses the configured Google OAuth web client and authorized
+Calendar callback URL. Configure the app consent screen for
+`https://www.googleapis.com/auth/devstorage.read_write` and enable the Cloud
+Storage API for the project. Google test-user or Workspace admin policies
+can restrict who can consent. Individual users do not need Render settings.
+
+Existing operator-provisioned HMAC grants still work. For this alternative,
+verify the owner and their bucket, then obtain the current non-secret
+connection-set ID from the authenticated connections response.
 
 Supply the five `S3_*` settings from the Team 6 configuration table above for
 that user's bucket through a private operator environment. For Google Cloud
@@ -301,7 +312,7 @@ python -m app.provision_team6 CURRENT_CONNECTION_SET_ID
 ```
 
 The command stores credentials encrypted, bound to that owner. Refresh account
-status in the browser to enable the Team 6 option. Provisioning does not test
+status in the browser to see the linked bucket name. Provisioning does not test
 bucket permissions or switch the user's choice. To rotate keys, rerun with
 fresh values and the current connection-set ID. To remove the grant, run the
 same command with `--unlink`. If the removed grant was selected, execution
