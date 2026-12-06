@@ -41,7 +41,21 @@ def check_missing(response: httpx.Response) -> None:
     )
 
 
-def smoke_calendar(client: httpx.Client, report: dict[str, object]) -> None:
+def wait_for_readiness(client: httpx.Client) -> None:
+    deadline = time.monotonic() + 300
+    while True:
+        try:
+            if client.get("/readyz").status_code == 200:
+                break
+        except httpx.TransportError:
+            pass  # Only safe readiness probes retry Render's bounded cold start.
+        require(time.monotonic() < deadline, "Readiness timed out")
+        time.sleep(5)
+
+
+def smoke_calendar(
+    client: httpx.Client, report: dict[str, object], *, ready: bool = False
+) -> None:
     """Run CRUD once and attempt cleanup even after a partial failure.
 
     Args:
@@ -52,15 +66,8 @@ def smoke_calendar(client: httpx.Client, report: dict[str, object]) -> None:
         RuntimeError: If readiness, contract behavior, or cleanup fails.
         httpx.HTTPError: If transport fails; writes are never retried.
     """
-    deadline = time.monotonic() + 300
-    while True:
-        try:
-            if client.get("/readyz").status_code == 200:
-                break
-        except httpx.TransportError:
-            pass  # Only safe readiness probes retry Render's bounded cold start.
-        require(time.monotonic() < deadline, "Readiness timed out")
-        time.sleep(5)
+    if not ready:
+        wait_for_readiness(client)
 
     fields = {
         "title": "OSPSD delivery smoke " + uuid4().hex,

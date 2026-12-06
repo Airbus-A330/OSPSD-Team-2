@@ -27,7 +27,7 @@ class RequestLimits(BaseHTTPMiddleware):
         self, request: Request, call_next: RequestResponseEndpoint
     ) -> Response:
         path, method = request.url.path, request.method
-        if path == "/auth/google" and method == "POST":
+        if path in {"/auth/google", "/auth/ci/session"} and method == "POST":
             category, limit = "login", 10
         elif (
             path.startswith("/connections/")

@@ -41,6 +41,71 @@ class IdentityStore:
             );
             """)
 
+        connection.execute("""CREATE TABLE IF NOT EXISTS ci_smoke_sessions (
+            jti TEXT PRIMARY KEY, token_hash BYTEA UNIQUE NOT NULL,
+            user_id TEXT NOT NULL REFERENCES users(user_id), calendar_id TEXT NOT NULL,
+            expires_at BIGINT NOT NULL, retain_until BIGINT NOT NULL,
+            run_id TEXT NOT NULL, attempt TEXT NOT NULL, sha TEXT NOT NULL
+        )""")
+
+    def create_ci_session(
+        self,
+        owner: str,
+        calendar: str,
+        jti: str,
+        jwt_exp: int,
+        run_id: str,
+        attempt: str,
+        sha: str,
+    ) -> Session | None:
+        """Bind a one-use GitHub assertion to a pre-existing test identity."""
+        now = int(time.time())
+        if jwt_exp <= now:
+            return None
+        session = Session("ci." + secrets.token_urlsafe(32), now + 900)
+        with transaction(self._database) as db:
+            db.execute("DELETE FROM ci_smoke_sessions WHERE retain_until <= $1", (now,))
+            row = db.execute(
+                """
+                INSERT INTO ci_smoke_sessions
+                SELECT $1, $2, user_id, $3, $4, $5, $6, $7, $8 FROM users WHERE user_id = $9
+                ON CONFLICT (jti) DO NOTHING RETURNING jti
+            """,
+                (
+                    jti,
+                    self._digest(session.token),
+                    calendar,
+                    session.expires_at,
+                    max(jwt_exp, session.expires_at),
+                    run_id,
+                    attempt,
+                    sha,
+                    owner,
+                ),
+            ).fetchone()
+        return session if row else None
+
+    def valid_ci_session(self, token: str, owner: str, calendar: str) -> bool:
+        if len(token) > 128:
+            return False
+        with transaction(self._database) as db:
+            return (
+                db.execute(
+                    """SELECT 1 FROM ci_smoke_sessions
+                WHERE token_hash = $1 AND user_id = $2 AND calendar_id = $3 AND expires_at > $4""",
+                    (self._digest(token), owner, calendar, int(time.time())),
+                ).fetchone()
+                is not None
+            )
+
+    def revoke_ci_session(self, token: str) -> None:
+        # Keep the assertion ID through expiry, even when the session is revoked.
+        with transaction(self._database) as db:
+            db.execute(
+                "UPDATE ci_smoke_sessions SET expires_at = 0 WHERE token_hash = $1",
+                (self._digest(token),),
+            )
+
     def create_session(self, subject: str, *, expires_at: int) -> Session:
         """Create a session after the caller has verified the Google subject."""
         if not subject or expires_at <= int(time.time()):

@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from google.auth.exceptions import GoogleAuthError
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
+from app.ci_identity import calendar_identity
 from app.identity import IdentityStore, verify_google_identity
 
 router = APIRouter(prefix="/auth")
@@ -57,6 +58,9 @@ def identity_from_store(request: Request, store: object) -> str:
 
 def identity(request: Request) -> str:
     """Resolve a request to its server-side identity or reject it."""
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    if scheme.lower() == "bearer" and token.startswith("ci."):
+        return calendar_identity(request, token)
     return identity_from_store(
         request, getattr(request.app.state, "identity_store", None)
     )

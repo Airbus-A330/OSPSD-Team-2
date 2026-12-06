@@ -2,6 +2,8 @@
 
 from calendar_contract import CalendarError
 from app.database import configured_database, production_database
+from dataclasses import replace
+from app.ci_identity import router as ci_router
 import base64
 import os
 import time
@@ -204,6 +206,8 @@ def create_app(
             raise HTTPException(
                 status_code=503, detail="Calendar connection unavailable; reconnect"
             ) from None
+        if calendar_id := getattr(request.state, "ci_calendar_id", None):
+            connection = replace(connection, account_id=calendar_id)
         try:
             with user_calendar_provider(connection) as provider:
                 yield provider
@@ -244,6 +248,7 @@ def create_app(
     ):
         application.add_exception_handler(error_type, service_error_response)
     application.include_router(identity_router)
+    application.include_router(ci_router)
     application.include_router(connection_router)
     application.include_router(router, dependencies=[Depends(identity)])
     return application

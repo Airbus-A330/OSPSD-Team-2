@@ -36,7 +36,7 @@ Repository administrators must establish these protections before delivery:
    two deployment branches. Set required reviewers according to team policy. Reviewer
    gates may pause delivery but require no developer deployment commands.
 3. Set `RENDER_SERVICE_ID`, `CALENDAR_BASE_URL` and protected `RENDER_API_KEY`. Use a separate authorized service and disposable test calendar for the disposable environment.
-4. For the MS2 branch set protected `MS2_SMOKE_SESSION_TOKEN` to a fresh application session for the dedicated user with a live Calendar connection. The session and connection must survive the deploy. MS1 uses its existing `CALENDAR_API_TOKEN`. Store provider secrets only in protected runtime configuration. Check environment and credential compatibility before rolling back to a different authentication contract.
+4. For the MS2 bootstrap or explicit manual rollback, set protected `MS2_SMOKE_SESSION_TOKEN` to a fresh application session for the dedicated user with a live Calendar connection. The session and connection must survive the deploy. MS1 uses its existing `CALENDAR_API_TOKEN`. Store provider secrets only in protected runtime configuration. Check environment and credential compatibility before rolling back to a different authentication contract.
 5. Use a dedicated Render automation identity limited to Team 2's deployment
    workspace/resources. Render keys inherit owner access; they are **not**
    service-scoped. Do not use a personal key with unrelated workspaces. Record
@@ -85,6 +85,36 @@ Calendar smoke does not certify the full authenticated UI → agent → API jour
 or the three-provider workflow. Those require their separate evidence records.
 For a configuration-only Team 3/Team 6 storage comparison, retain the same image
 digest across the configuration change and clean each exact provider record.
+
+## Unattended MS2 Calendar smoke on production
+
+The protected Delivery job can exchange its GitHub OIDC assertion for a
+15-minute Calendar-only application session. The web login remains valid for
+one hour. Google Calendar authorization for the test identity is separate from
+both sessions.
+
+1. **Provision the account.** Use a dedicated Google testing account. Create an empty secondary Google Calendar owned by that account. Copy its **Calendar ID** from Google Calendar → Settings → the test calendar → Integrate calendar. On the [production site](https://ospsd-team-2-5ogi.onrender.com/), sign in with that account, connect Calendar with the same account and confirm `calendar · connected`.
+2. **Bind the account on Render.** On the API/web service, set `MS2_SMOKE_USER_ID` to the dedicated account's internal 32-character user ID. A database operator can look it up using the verified Google subject for that sign-in with a parameterized read of `SELECT user_id FROM users WHERE google_subject = $1`. Set `MS2_SMOKE_CALENDAR_ID` to the full secondary ID ending in `@group.calendar.google.com`. Set `MS2_SMOKE_OIDC_ENABLED=1`. Keep the settings off the agent service. Session exchange defaults to disabled.
+3. **Bootstrap and protect the release.** Use the existing manual Delivery path with a fresh dedicated session to deploy the first compatible image. Require review on changes to the submission branch and its workflow, and restrict the GitHub `production` deployment environment as described above. In that environment only, set the Actions **variable** `MS2_SMOKE_AUTH_MODE=oidc`. Leave `disposable` in manual mode.
+4. **Prove the cutover.** Run two independent production Deliveries of a reviewed, compatible digest. For each, retain both service deployment IDs and the digest, plus the API evidence with `smoke_auth=oidc`, `smoke=passed`, `cleanup=confirmed` and `session_revocation=confirmed`. Only then remove `MS2_SMOKE_SESSION_TOKEN`. A PR check exercises controlled boundaries. These two protected runs establish production acceptance.
+5. **Recover or roll back.** A failure at `github_oidc` means the runner could not obtain the assertion. At `ci_session_exchange`, check the API revision and feature setting (404), trust claims (401), reused assertion (403) or identity/connection/key availability (503). At `calendar_smoke`, check the test account's connection and write access to the configured calendar. Inspect event cleanup before retrying. For a rollback to an older digest, explicitly select `MS2_SMOKE_AUTH_MODE=manual` and issue a fresh dedicated session before dispatch. To disable outstanding CI access immediately, turn off the Render feature setting and apply it.
+
+Only the deploy job may request an assertion. The API accepts GitHub's RS256
+signature for the production audience, repository ID, MS2 branch, Delivery
+workflow, environment and allowed trigger. The server selects the user and
+calendar. Each assertion is redeemable once across API instances. Its session
+permits create, get by ID, replace and delete on the disposable calendar.
+GitHub masks both credentials. Delivery retains the run ID, attempt and source
+revision in its evidence. OIDC mode fails closed on exchange or revocation failure.
+
+**Google authorization lifetime.** The provider requests offline access at
+consent and refreshes expired Google access tokens using the test account's
+encrypted connection. The Google project owner should check the consent screen's
+audience and publishing status before cutover. For an external project in
+Testing, Google's refresh token for Calendar scopes normally expires after seven
+days. If consent expires or is revoked, sign in as the dedicated account and
+choose **Calendar → Reconnect**. OIDC removes the per-run browser login. Google
+can still require renewed consent. [Google OAuth expiration rules](https://developers.google.com/identity/protocols/oauth2#expiration)
 
 ## Normal release and failure behavior
 
