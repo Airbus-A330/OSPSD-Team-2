@@ -153,7 +153,6 @@ class HTTPAccountClient:
             tuple(connections),
             options.selected if options else None,
             options.team6_bucket if options else None,
-            payload.connection_set_id,
         )
 
     async def usage(self) -> UsageView | None:
@@ -185,6 +184,17 @@ class HTTPAccountClient:
         response = await self._request(
             "POST", f"/connections/{quote(provider, safe='')}/authorize"
         )
+        return self._authorization_url(response)
+
+    async def authorize_bucket(self, bucket: str) -> str:
+        """Request consent to access the user's chosen Google Cloud bucket."""
+        response = await self._request(
+            "POST", "/connections/team6/bucket/authorize", json={"bucket": bucket}
+        )
+        return self._authorization_url(response)
+
+    @staticmethod
+    def _authorization_url(response: httpx.Response) -> str:
         url = _AuthorizationResponse.model_validate(response.json()).authorization_url
         parsed = urlsplit(url)
         if (
@@ -205,11 +215,9 @@ class HTTPAccountClient:
         await self._request("DELETE", f"/connections/{quote(provider, safe='')}")
         return await self.status()
 
-    async def set_team6_connection(self, *, connected: bool) -> AccountView:
-        """Link or remove the signed-in user's assigned storage bucket."""
-        await self._request(
-            "PUT" if connected else "DELETE", "/connections/team6/bucket"
-        )
+    async def disconnect_bucket(self) -> AccountView:
+        """Remove the signed-in user's bucket grant."""
+        await self._request("DELETE", "/connections/team6/bucket")
         return await self.status()
 
     async def select_storage(self, implementation: str) -> AccountView:

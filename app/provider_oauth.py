@@ -14,6 +14,7 @@ import requests
 from google_auth_oauthlib.flow import Flow  # type: ignore[import-untyped]
 from oauthlib.oauth2 import OAuth2Error  # type: ignore[import-untyped]
 
+from app.gcs_kickoff import GCS_SCOPE
 from app.google_calendar import GOOGLE_CALENDAR_SCOPES
 
 
@@ -28,6 +29,7 @@ class ProviderOAuth:
         self.provider = provider
         prefix = {
             "calendar": "GOOGLE_CALENDAR",
+            "storage_team6": "GOOGLE_CALENDAR",
             "storage": "DROPBOX",
             "issue_tracker": "TRELLO_OAUTH",
         }[provider]
@@ -50,18 +52,17 @@ class ProviderOAuth:
             or redirect.query
         ):
             raise OAuthError("Provider authorization is not configured")
-        self.scopes = (
-            " ".join(GOOGLE_CALENDAR_SCOPES)
-            if provider == "calendar"
-            else (
-                "files.content.write files.metadata.read"
-                if provider == "storage"
-                else os.getenv(
-                    "TRELLO_OAUTH_SCOPES",
-                    "read:member:trello read:board:trello write:card:trello offline_access",
-                )
+        if provider == "calendar":
+            self.scopes = " ".join(GOOGLE_CALENDAR_SCOPES)
+        elif provider == "storage_team6":
+            self.scopes = GCS_SCOPE
+        elif provider == "storage":
+            self.scopes = "files.content.write files.metadata.read"
+        else:
+            self.scopes = os.getenv(
+                "TRELLO_OAUTH_SCOPES",
+                "read:member:trello read:board:trello write:card:trello offline_access",
             )
-        )
         if provider == "issue_tracker" and "offline_access" not in self.scopes.split():
             raise OAuthError("Provider authorization is not configured")
 
@@ -77,7 +78,7 @@ class ProviderOAuth:
         }
         return Flow.from_client_config(
             config,
-            scopes=list(GOOGLE_CALENDAR_SCOPES),
+            scopes=self.scopes.split(),
             state=state,
             redirect_uri=self.redirect_uri,
             code_verifier=verifier,
@@ -85,7 +86,7 @@ class ProviderOAuth:
 
     def authorization_url(self, state: str, verifier: str) -> str:
         """Construct a provider authorization URL with a server-held verifier."""
-        if self.provider == "calendar":
+        if self.provider in {"calendar", "storage_team6"}:
             url, _ = self._google_flow(state, verifier).authorization_url(
                 access_type="offline",
                 prompt="consent",
@@ -127,7 +128,7 @@ class ProviderOAuth:
     def exchange(self, state: str, verifier: str, code: str) -> dict[str, str]:
         """Exchange a short-lived authorization code without exposing tokens."""
         try:
-            if self.provider == "calendar":
+            if self.provider in {"calendar", "storage_team6"}:
                 flow = self._google_flow(state, verifier)
                 flow.fetch_token(code=code)
                 credentials = flow.credentials
@@ -229,6 +230,7 @@ class ProviderOAuth:
             ) as client:
                 urls = {
                     "calendar": "https://oauth2.googleapis.com/token",
+                    "storage_team6": "https://oauth2.googleapis.com/token",
                     "storage": "https://api.dropboxapi.com/oauth2/token",
                     "issue_tracker": "https://auth.atlassian.com/oauth/token",
                 }
@@ -257,7 +259,7 @@ class ProviderOAuth:
                 or expires <= 0
             ):
                 raise OAuthError("Provider refresh failed")
-            if self.provider == "calendar":
+            if self.provider in {"calendar", "storage_team6"}:
                 return {"token": access, "refresh_token": refresh}, expires
             if self.provider == "storage":
                 return {"access_token": access, "refresh_token": refresh}, expires

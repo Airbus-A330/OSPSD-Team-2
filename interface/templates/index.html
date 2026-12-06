@@ -91,22 +91,16 @@
         <article id="google-cloud-storage" class="proposal">
           {% if session.team6_notice %}<p role="status" class="notice">{{ session.team6_notice }}</p>{% endif %}
           <h3>Google Cloud Storage · {{ 'connected' if session.account_view.team6_bucket else 'disconnected' }}</h3>
-          {% if session.account_view.team6_bucket %}
-            <p>Bucket: {{ session.account_view.team6_bucket }}</p>
-          {% else %}
-            <p>Connect the Team 6 bucket assigned to your account.</p>
-          {% endif %}
           <form method="post" action="/action">
             <input type="hidden" name="csrf" value="{{ session.csrf }}">
+            <label for="gcs-bucket">Your Google Cloud bucket name</label>
+            <input id="gcs-bucket" name="bucket" placeholder="my-project-kickoff" value="{{ session.account_view.team6_bucket or '' }}" required minlength="3" maxlength="222">
+            <button class="secondary" name="action" value="connect_team6">{{ 'Reconnect Google Cloud' if session.account_view.team6_bucket else 'Connect Google Cloud' }}</button>
             {% if session.account_view.team6_bucket %}
-              <button class="secondary" name="action" value="disconnect_team6">Disconnect Google Cloud</button>
-            {% else %}
-              <button class="secondary" name="action" value="connect_team6">Connect Google Cloud</button>
+              <button class="secondary" name="action" value="disconnect_team6" formnovalidate>Disconnect Google Cloud</button>
             {% endif %}
           </form>
-          {% if not session.account_view.team6_bucket and session.account_view.connection_set_id %}
-            <details><summary>Bucket setup details</summary><p>Connection-set ID for your project operator: <code>{{ session.account_view.connection_set_id }}</code></p></details>
-          {% endif %}
+          <p class="muted">Use a bucket where your Google account can read and create files. After Google consent, select Refresh account status.</p>
         </article>
       {% endif %}
       {% if session.account_view and session.account_view.signed_in %}{% for connection in session.account_view.connections %}<article class="proposal"><h3>{{ 'Dropbox' if connection.provider == 'storage' else connection.provider }} · {{ connection.state }}</h3><p>{{ connection.message }}</p><form method="post" action="/action"><input type="hidden" name="csrf" value="{{ session.csrf }}"><input type="hidden" name="provider" value="{{ connection.provider }}"><button class="secondary" name="action" value="reconnect">{{ 'Connect' if connection.state == 'disconnected' else 'Reconnect' }}</button>{% if connection.state != 'disconnected' %}<button class="secondary" name="action" value="disconnect">Disconnect</button>{% endif %}</form>{% if connection.provider == 'issue_tracker' and connection.state != 'disconnected' %}<form method="post" action="/action"><input type="hidden" name="csrf" value="{{ session.csrf }}"><input type="hidden" name="provider" value="{{ connection.provider }}"><label for="issue-target">Trello list ID<input id="issue-target" name="target" required pattern="[A-Za-z0-9_-]+"></label><button class="secondary" name="action" value="target">Save destination</button></form>{% endif %}</article>{% endfor %}{% endif %}

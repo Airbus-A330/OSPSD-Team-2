@@ -285,25 +285,22 @@ renamed or migrated; inspect them before submitting a lowercase replacement.
 
 ### Link a Team 6 bucket to a signed-in user
 
-For the browser's **Connect Google Cloud** button, set the five `S3_*`
-settings on the API service for the intended user's Google Cloud test bucket.
-Set `TEAM6_BUCKET_OWNER_ID` to that user's stable Team 2 user ID (the
-`owner` in `connection_sets`, not the rotating connection-set ID). Verify
-ownership before assigning the bucket. Use the current ID from the user's
-**Bucket setup details** to identify the database row. For a Team 6 selection,
-strip the `team6.` prefix when comparing with the raw `set_id` column.
+The browser accepts the name of an existing bucket. The user grants Google
+Cloud Storage read/write access with their own Google account. Before saving
+the encrypted user grant, the callback checks `storage.objects.get` and
+`storage.objects.create` on that bucket. Team 6's shared document creation
+uses the user's OAuth token for Google object metadata and conditional uploads.
+Each user can reconnect to change their bucket, or disconnect locally.
 
-The button saves an encrypted connection for that owner. It does not switch
-the user's kickoff preference or test cloud write permissions. Removing the
-environment assignment stops new links. To revoke an existing link, also
-disconnect the account or use the operator unlink command below. Before
-reassigning a bucket to another owner, remove the previous owner's grant.
+The application reuses the configured Google OAuth web client and authorized
+Calendar callback URL. Configure the app consent screen for
+`https://www.googleapis.com/auth/devstorage.read_write` and enable the Cloud
+Storage API for the project. Google test-user or Workspace admin policies
+can restrict who can consent. Individual users do not need Render settings.
 
-For the signed-in workflow, provision the user's own bucket once. An operator
-with access to the API database runs the following in the API environment.
-Verify the intended owner and their bucket first. The owner can obtain their
-current non-secret connection-set ID from the authenticated connections response
-or from the account panel after choosing Team 6 and selecting **Save storage choice**.
+Existing operator-provisioned HMAC grants still work. For this alternative,
+verify the owner and their bucket, then obtain the current non-secret
+connection-set ID from the authenticated connections response.
 
 Supply the five `S3_*` settings from the Team 6 configuration table above for
 that user's bucket through a private operator environment. For Google Cloud
