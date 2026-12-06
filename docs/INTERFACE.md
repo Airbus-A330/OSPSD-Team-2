@@ -17,9 +17,11 @@ approval of an exact proposal before any provider write. See the
    Use **Refresh account status** if it has not updated. Set your Trello list
    ID, and choose Dropbox or Team 6. For Team 6, connect your own Google Cloud
    bucket or use an existing [operator-linked bucket](STORAGE.md#link-a-team-6-bucket-to-a-signed-in-user).
-3. Use **Assistant** to prepare a kickoff or check an existing one. Check the
-   target, document text, and event times before selecting **Approve this exact
-   version**. Request changes or reject if anything is wrong.
+3. Use **Assistant** to prepare a kickoff or check an existing one. Expand
+   **View full details** on each proposal card to check the destination, full
+   document text, and event times before selecting **Approve all three changes**
+   or **Approve this exact version**. Request changes or reject if anything is
+   wrong. The sidebar opens each workspace section without clearing the draft.
 4. To prepare the same workflow without a model, use **Manual kickoff**. Fill
    in the six fields, select **Review changes**, and approve the exact API
    proposal with **Confirm and create all three**. To change the draft, first
