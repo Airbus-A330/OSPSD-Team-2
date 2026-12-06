@@ -164,16 +164,6 @@ class ProviderConnectionStore:
         """Change the owner's storage choice and invalidate pending approvals atomically."""
         with transaction(self._database, lock=Lock.PROVIDER) as db:
             if team6:
-                if (
-                    db.execute(
-                        "SELECT 1 FROM provider_connections WHERE owner=$1 AND provider='storage_team6' AND status='connected'",
-                        (owner,),
-                    ).fetchone()
-                    is None
-                ):
-                    raise LookupError(
-                        "Team 6 storage is not configured for this account"
-                    )
                 result = db.execute(
                     "INSERT INTO team6_storage_selections (owner) VALUES ($1) ON CONFLICT (owner) DO NOTHING",
                     (owner,),
@@ -194,20 +184,27 @@ class ProviderConnectionStore:
             raise ValueError("Owner and provider must be nonempty identifiers")
         return f"{owner}\0{provider}".encode("utf-8")
 
-    def connect(self, owner: str, provider: str, value: ProviderConnection) -> None:
+    def connect(
+        self,
+        owner: str,
+        provider: str,
+        value: ProviderConnection,
+        *,
+        replace: bool = True,
+    ) -> None:
         """Create or replace an owner's provider connection."""
         associated_data = self._associated_data(owner, provider)
         nonce = os.urandom(12)
         ciphertext = self._cipher.encrypt(nonce, value.credential, associated_data)
         with transaction(self._database, lock=Lock.PROVIDER) as connection:
-            connection.execute(
+            result = connection.execute(
                 """INSERT INTO provider_connections
                    (owner, provider, account_id, scopes, expires_at, nonce, credential)
                    VALUES ($1, $2, $3, $4, $5, $6, $7)
                    ON CONFLICT(owner, provider) DO UPDATE SET
                      account_id=excluded.account_id, scopes=excluded.scopes,
                      expires_at=excluded.expires_at, nonce=excluded.nonce,
-                     credential=excluded.credential, status='connected'""",
+                     credential=excluded.credential, status='connected' WHERE $8""",
                 (
                     owner,
                     provider,
@@ -216,8 +213,11 @@ class ProviderConnectionStore:
                     value.expires_at,
                     nonce,
                     ciphertext,
+                    replace,
                 ),
             )
+            if result.rowcount == 0:
+                return
             connection.execute(
                 "UPDATE connection_sets SET set_id = $1 WHERE owner = $2",
                 (uuid4().hex, owner),

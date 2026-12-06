@@ -1,6 +1,7 @@
 """Owner-scoped storage switching through the browser, API and kickoff resolver."""
 
 import base64
+import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
@@ -57,10 +58,12 @@ def test_storage_selection_round_trip_and_approval_binding(tmp_path, monkeypatch
         csrf = Inputs(ui.get("/").text).values["csrf"]
         return ui.post("/action", data={"csrf": csrf, "action": action, **fields})
 
-    assert 'value="team6"  disabled' in submit("account_status").text
+    team6_radio = re.search(
+        r'<input\b[^>]*value="team6"[^>]*>', submit("account_status").text
+    )
+    assert team6_radio and "disabled" not in team6_radio.group()
     old_set = store.connection_set(owner)
     path = "/connections/storage/implementation"
-    assert client.put(path, json={"implementation": "team6"}).status_code == 409
     assert client.put(path, json={"implementation": "unknown"}).status_code == 400
     assert store.permission(owner, old_set)
     store.connect(owner, "storage_team6", bucket_connection(SETTINGS))
@@ -95,7 +98,34 @@ def test_storage_selection_round_trip_and_approval_binding(tmp_path, monkeypatch
     assert client.get("/connections?storage_options=true").json()[
         "storage_options"
     ] == {"selected": "dropbox", "team6_bucket": None}
-    assert client.put(path, json={"implementation": "team6"}).status_code == 409
+    for provider in ("calendar", "storage", "issue_tracker"):
+        store.connect(owner, provider, ProviderConnection(provider, "", None, b"{}"))
+    page = submit("select_storage", implementation="team6").text
+    assert 'value="team6" checked' in page
+    assert "Bucket setup required" in page
+    status = client.get("/connections?storage_options=true").json()
+    assert status["storage_options"] == {"selected": "team6", "team6_bucket": None}
+    assert status["connection_set_id"] in page
+    assert "bucket-a" not in page
+    with pytest.raises(PermissionError):
+        store.storage_destination(owner, status["connection_set_id"])
+    with (
+        pytest.raises(LookupError),
+        resolver.workflow(owner, status["connection_set_id"]),
+    ):
+        pass
+    assert (
+        'value="dropbox" checked'
+        in submit("select_storage", implementation="dropbox").text
+    )
+    assert not store.permission(owner, status["connection_set_id"])
+    submit("select_storage", implementation="team6")
+    store.connect(
+        owner, "storage_team6", bucket_connection({**SETTINGS, "S3_BUCKET": "bucket-b"})
+    )
+    page = submit("account_status").text
+    assert 'value="team6" checked' in page and "bucket-b" in page
+    assert "Bucket setup required" not in page
     owner = "a"
     assert (
         'value="dropbox" checked'
@@ -108,6 +138,56 @@ def test_storage_selection_round_trip_and_approval_binding(tmp_path, monkeypatch
     ):
         pass
     assert store.get(owner, "storage_team6") is not None
+
+
+def test_google_cloud_connection_card_uses_only_the_assigned_owners_render_bucket(
+    tmp_path, monkeypatch
+):
+    store = ProviderConnectionStore(tmp_path / "connections.sqlite", b"k" * 32)
+    api = create_app(connections=store)
+    owner = "owner-a"
+    api.dependency_overrides[identity] = lambda: owner
+    ui = TestClient(
+        create_ui(
+            account_factory=lambda: HTTPAccountClient(
+                "http://localhost", token="test", transport=httpx.ASGITransport(app=api)
+            )
+        )
+    )
+
+    def submit(action):
+        csrf = Inputs(ui.get("/").text).values["csrf"]
+        return ui.post("/action", data={"csrf": csrf, "action": action})
+
+    for name, value in SETTINGS.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("TEAM6_BUCKET_OWNER_ID", owner)
+    assert "Connect Google Cloud" in submit("account_status").text
+    page = submit("connect_team6").text
+    assert "Google Cloud Storage · connected" in page and "bucket-a" in page
+    assert "private-" not in page
+    assert store.get(owner, "storage_team6") == bucket_connection(SETTINGS)
+    revision = store.connection_set(owner)
+    submit("connect_team6")
+    assert store.permission(owner, revision)
+    assert not store.uses_team6(owner)
+    owner = "other"
+    submit("account_status")
+    page = submit("connect_team6").text
+    assert "No Google Cloud bucket has been assigned to this account" in page
+    assert "bucket-a" not in page
+    assert store.get(owner, "storage_team6") is None
+    submit("disconnect_team6")
+    assert store.permission("owner-a", revision)
+    owner = "owner-a"
+    submit("account_status")
+    assert "Google Cloud Storage · disconnected" in submit("disconnect_team6").text
+    assert not store.permission(owner, revision)
+    monkeypatch.delenv("S3_SECRET_KEY")
+    assert (
+        "Google Cloud storage settings are incomplete" in submit("connect_team6").text
+    )
+    assert store.get(owner, "storage_team6") is None
 
 
 def test_selected_bucket_writes_through_the_team6_package(tmp_path, monkeypatch):

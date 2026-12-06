@@ -285,11 +285,25 @@ renamed or migrated; inspect them before submitting a lowercase replacement.
 
 ### Link a Team 6 bucket to a signed-in user
 
+For the browser's **Connect Google Cloud** button, set the five `S3_*`
+settings on the API service for the intended user's Google Cloud test bucket.
+Set `TEAM6_BUCKET_OWNER_ID` to that user's stable Team 2 user ID (the
+`owner` in `connection_sets`, not the rotating connection-set ID). Verify
+ownership before assigning the bucket. Use the current ID from the user's
+**Bucket setup details** to identify the database row. For a Team 6 selection,
+strip the `team6.` prefix when comparing with the raw `set_id` column.
+
+The button saves an encrypted connection for that owner. It does not switch
+the user's kickoff preference or test cloud write permissions. Removing the
+environment assignment stops new links. To revoke an existing link, also
+disconnect the account or use the operator unlink command below. Before
+reassigning a bucket to another owner, remove the previous owner's grant.
+
 For the signed-in workflow, provision the user's own bucket once. An operator
 with access to the API database runs the following in the API environment.
 Verify the intended owner and their bucket first. The owner can obtain their
 current non-secret connection-set ID from the authenticated connections response
-or from the expected effects of their latest agent proposal.
+or from the account panel after choosing Team 6 and selecting **Save storage choice**.
 
 Supply the five `S3_*` settings from the Team 6 configuration table above for
 that user's bucket through a private operator environment. For Google Cloud
@@ -301,7 +315,7 @@ python -m app.provision_team6 CURRENT_CONNECTION_SET_ID
 ```
 
 The command stores credentials encrypted, bound to that owner. Refresh account
-status in the browser to enable the Team 6 option. Provisioning does not test
+status in the browser to see the linked bucket name. Provisioning does not test
 bucket permissions or switch the user's choice. To rotate keys, rerun with
 fresh values and the current connection-set ID. To remove the grant, run the
 same command with `--unlink`. If the removed grant was selected, execution

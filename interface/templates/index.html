@@ -81,11 +81,33 @@
           <fieldset>
             <legend>Document storage for kickoff</legend>
             <label><input type="radio" name="implementation" value="dropbox" {% if session.account_view.storage_implementation == 'dropbox' %}checked{% endif %}> Dropbox</label>
-            <label><input type="radio" name="implementation" value="team6" {% if session.account_view.storage_implementation == 'team6' %}checked{% endif %} {% if not session.account_view.team6_bucket %}disabled{% endif %}> Team 6 cloud storage{% if session.account_view.team6_bucket %} · {{ session.account_view.team6_bucket }}{% endif %}</label>
-            {% if not session.account_view.team6_bucket %}<p class="muted">Team 6 storage needs a bucket linked to your account.</p>{% endif %}
+            <label><input type="radio" name="implementation" value="team6" {% if session.account_view.storage_implementation == 'team6' %}checked{% endif %}> Team 6 cloud storage{% if session.account_view.team6_bucket %} · {{ session.account_view.team6_bucket }}{% endif %}</label>
+            {% if session.account_view.storage_implementation == 'team6' and not session.account_view.team6_bucket %}
+              <p role="status"><strong>Bucket setup required.</strong> Select <a href="#google-cloud-storage">Connect Google Cloud</a> below before starting a kickoff.</p>
+            {% endif %}
             <button name="action" value="select_storage">Save storage choice</button>
           </fieldset>
         </form>
+        <article id="google-cloud-storage" class="proposal">
+          {% if session.team6_notice %}<p role="status" class="notice">{{ session.team6_notice }}</p>{% endif %}
+          <h3>Google Cloud Storage · {{ 'connected' if session.account_view.team6_bucket else 'disconnected' }}</h3>
+          {% if session.account_view.team6_bucket %}
+            <p>Bucket: {{ session.account_view.team6_bucket }}</p>
+          {% else %}
+            <p>Connect the Team 6 bucket assigned to your account.</p>
+          {% endif %}
+          <form method="post" action="/action">
+            <input type="hidden" name="csrf" value="{{ session.csrf }}">
+            {% if session.account_view.team6_bucket %}
+              <button class="secondary" name="action" value="disconnect_team6">Disconnect Google Cloud</button>
+            {% else %}
+              <button class="secondary" name="action" value="connect_team6">Connect Google Cloud</button>
+            {% endif %}
+          </form>
+          {% if not session.account_view.team6_bucket and session.account_view.connection_set_id %}
+            <details><summary>Bucket setup details</summary><p>Connection-set ID for your project operator: <code>{{ session.account_view.connection_set_id }}</code></p></details>
+          {% endif %}
+        </article>
       {% endif %}
       {% if session.account_view and session.account_view.signed_in %}{% for connection in session.account_view.connections %}<article class="proposal"><h3>{{ 'Dropbox' if connection.provider == 'storage' else connection.provider }} · {{ connection.state }}</h3><p>{{ connection.message }}</p><form method="post" action="/action"><input type="hidden" name="csrf" value="{{ session.csrf }}"><input type="hidden" name="provider" value="{{ connection.provider }}"><button class="secondary" name="action" value="reconnect">{{ 'Connect' if connection.state == 'disconnected' else 'Reconnect' }}</button>{% if connection.state != 'disconnected' %}<button class="secondary" name="action" value="disconnect">Disconnect</button>{% endif %}</form>{% if connection.provider == 'issue_tracker' and connection.state != 'disconnected' %}<form method="post" action="/action"><input type="hidden" name="csrf" value="{{ session.csrf }}"><input type="hidden" name="provider" value="{{ connection.provider }}"><label for="issue-target">Trello list ID<input id="issue-target" name="target" required pattern="[A-Za-z0-9_-]+"></label><button class="secondary" name="action" value="target">Save destination</button></form>{% endif %}</article>{% endfor %}{% endif %}
     {% endif %}
