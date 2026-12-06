@@ -18,3 +18,36 @@ button.secondary { background: #fff; color: #155d55; } button:disabled { opacity
 .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; } .stat { margin: 0; padding: 20px; } .stat .value { font-size: 2rem; font-weight: 750; margin: 4px 0; }
 table { border-collapse: collapse; width: 100%; } th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid #d5ded6; }
 @media (max-width: 680px) { .stats { grid-template-columns: 1fr 1fr; } }
+
+/* Keep Google's fallback button usable while its personalized iframe is loading.
+   The SDK's own unlayered styles take precedence when available. */
+@layer google-signin-fallback {
+  .g_id_signin [role="button"] {
+    width: fit-content;
+    max-width: 100%;
+    padding: 8px 12px;
+    border: 1px solid #747775;
+    border-radius: 4px;
+    background: #fff;
+    color: #1f1f1f;
+    font: 500 14px/22px system-ui, sans-serif;
+    cursor: pointer;
+  }
+  .g_id_signin [role="button"] div:has(> span) {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .g_id_signin [role="button"] svg {
+    display: block;
+    width: 20px;
+    height: 20px;
+  }
+  .g_id_signin #button-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
