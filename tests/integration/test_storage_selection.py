@@ -288,11 +288,11 @@ def test_approval_card_keeps_registered_destination_after_switch(stack, team6):
             ).text
 
         page = submit("agent_submit", message="Prepare kickoff")
-        assert f"Create · {label}</h4>" in page
+        assert f"{label}</span>" in page
         assert "/team2/milestone-3-kickoff.md" in page
         stack.connections.select_storage(owner, team6=not team6)
         refreshed = submit("agent_refresh")
-        assert f"Create · {label}</h4>" in refreshed
+        assert f"{label}</span>" in refreshed
         fields = Inputs(refreshed).values
         with httpx.Client(
             base_url=API_URL + "/approved/",

@@ -302,11 +302,15 @@ def test_account_controls_use_adapter_reported_status() -> None:
     client = TestClient(create_app(account_factory=lambda: account))
     assert "Signed out" in post(client, "account_status").text
     assert "Signed in" in post(client, "sign_in", credential="google-id-token").text
-    assert "attention" in client.get("/").text
+    assert 'data-state="attention"' in client.get("/").text
     assert post(client, "disconnect", provider="Unknown").status_code == 409
-    assert "disconnected" in post(client, "disconnect", provider="Calendar").text
     assert (
-        "connected" in post(client, "target", provider="Calendar", target="list-a").text
+        'data-state="disconnected"'
+        in post(client, "disconnect", provider="Calendar").text
+    )
+    assert (
+        'data-state="connected"'
+        in post(client, "target", provider="Calendar", target="list-a").text
     )
     assert account.actions == [
         ("sign_in", "google-id-token"),

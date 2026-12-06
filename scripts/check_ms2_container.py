@@ -45,7 +45,7 @@ def main() -> None:
                 assert b'id="welcome"' in body
                 assert b'id="manual"' not in body
                 assert list(Path("/app/interface/templates").glob("*.html"))
-                for name in ("style.css", "progress.js", "account.js"):
+                for name in ("style.css", "progress.js", "account.js", "workspace.js"):
                     assert Path("/app/interface/static", name).is_file()
                 for asset in Path("/app/interface/static").iterdir():
                     if asset.is_file():
