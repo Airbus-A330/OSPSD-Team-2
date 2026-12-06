@@ -1,22 +1,36 @@
 # Workspace getting started
 
-The web interface provides the manual S1 baseline for the
-[Kickoff Handoff product](HW3_MS2_PRODUCT_BRIEF.md). It lets you prepare a
-kickoff document, a follow-up issue, and a calendar event, review their exact
-contents, and send one request to Team 2's API. The current preview uses the
-selected scenario while identity, durable approval, and run-history integration
-remain separate workstreams.
+Kickoff Handoff puts a kickoff document, a follow-up issue, and a calendar
+event in one approval flow. The workspace offers the natural-language
+Assistant and a deterministic Manual Kickoff form. Both hosted paths require
+approval of an exact proposal before any provider write. See the
+[product scenarios](HW3_MS2_PRODUCT_BRIEF.md) and the
+[redesign verification record](UI_WORKSPACE_REVIEW.md).
 
 ## Hosted sign-in
 
-Open [Kickoff Handoff](https://ospsd-team-2-5ogi.onrender.com/) and select **Account**. Sign in with Google, refresh your account status, and select **Connect** under Calendar. Select **Continue to Calendar** to review the permissions with Google. Google returns you to this site after authorization.
+1. Open [Kickoff Handoff](https://ospsd-team-2-5ogi.onrender.com/) and use
+   **Sign in with Google** on the landing page.
+2. Open **Connections**. Select **Connect** for Calendar, your chosen document
+   storage, and Trello. Select **Continue to …** to review permissions on the
+   provider's site. After returning, check the reported connection status.
+   Use **Refresh account status** if it has not updated. Set your Trello list
+   ID, and choose Dropbox or an [operator-linked Team 6 bucket](STORAGE.md#link-a-team-6-bucket-to-a-signed-in-user).
+3. Use **Assistant** to prepare a kickoff or check an existing one. Check the
+   target, document text, and event times before selecting **Approve this exact
+   version**. Request changes or reject if anything is wrong.
+4. To prepare the same workflow without a model, use **Manual kickoff**. Fill
+   in the six fields, select **Review changes**, and approve the exact API
+   proposal with **Confirm and create all three**. To change the draft, first
+   select **Reject and edit**. **Refresh recorded outcome** reads the same
+   proposal without repeating a write.
+5. Open **Usage** for aggregate counts or **Account** to sign out.
 
 ## Local preview
 
 1. Ask the operator to start the interface, then open **http://127.0.0.1:8002**.
-2. Check which environment the operator supplied. The current preview uses one
-   designated test account; the controlled demo creates only synthetic records.
-   **Real-user sign-in is not connected yet.** Do not enter provider credentials.
+2. Check which environment the operator supplied. The controlled demo uses
+   synthetic accounts and provider records. Keep real credentials out of it.
 3. In **Project kickoff**, enter an event title, start/end times with UTC offsets,
    a lowercase document path, document text, and follow-up issue title. For example:
    - Start: `2030-01-15T10:00:00-05:00`
@@ -45,9 +59,9 @@ Open [Kickoff Handoff](https://ospsd-team-2-5ogi.onrender.com/) and select **Acc
 - **Access denied:** check access to Team 2's service and ask the owner to check
   the affected connection. The interface never needs a Google/Dropbox/Trello token.
 
-Refreshing a result page does not repeat its POST. A consumed review cannot be
-submitted again within the same client session. These are UI safeguards, not
-backend idempotency or durable approval guarantees. A new run remains a new write.
+Refreshing a result does not repeat its POST. A consumed review cannot be
+submitted again. Hosted execution also uses the API's durable, single-use
+approval claim. A fresh approved proposal is a separate write operation.
 
 ### Assistant and account panels
 
@@ -63,9 +77,8 @@ approval. The account panel uses the signed-in session for connection status,
 reconnect, and disconnect.
 
 The controlled demo supplies **fake** agent/account responses to exercise these
-screens. Its sign-in button does not authenticate a real user, and its proposal
-buttons do not establish backend-enforced approval. Final sign-in instructions
-must be updated when Dorien's account contract is integrated.
+screens. Controlled demo screenshots and synthetic sign-in do not establish
+hosted account access or provider outcomes.
 
 ## Terminal Interface
 
