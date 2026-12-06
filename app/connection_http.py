@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, StrictStr
 
 from app.identity_http import identity
 from app.oauth_state import OAuthStateStore
+from app.provision_team6 import bucket_connection
 from app.provider_oauth import OAuthError, ProviderOAuth
 from app.provider_connections import (
     ProviderConnection,
@@ -243,12 +244,29 @@ def select_storage(
     body: StorageSelection, request: Request, owner: str = Depends(identity)
 ) -> None:
     """Switch the owner's document destination without disconnecting any account."""
-    try:
-        _store(request).select_storage(owner, team6=body.implementation == "team6")
-    except LookupError:
+    _store(request).select_storage(owner, team6=body.implementation == "team6")
+
+
+@router.put("/team6/bucket", status_code=204)
+def connect_team6_bucket(request: Request, owner: str = Depends(identity)) -> None:
+    """Attach the API's configured bucket only to the operator-designated owner."""
+    if owner != os.getenv("TEAM6_BUCKET_OWNER_ID", "").strip():
         raise HTTPException(
-            409, detail="Team 6 storage is not configured for this account"
+            403, "No Google Cloud bucket has been assigned to this account."
+        )
+    try:
+        grant = bucket_connection(os.environ)
+    except ValueError:
+        raise HTTPException(
+            503, "Google Cloud storage settings are incomplete or invalid."
         ) from None
+    _store(request).connect(owner, "storage_team6", grant, replace=False)
+
+
+@router.delete("/team6/bucket", status_code=204)
+def disconnect_team6_bucket(request: Request, owner: str = Depends(identity)) -> None:
+    """Unlink only the caller's bucket and invalidate its existing approvals."""
+    _store(request).disconnect(owner, "storage_team6")
 
 
 @router.get("")

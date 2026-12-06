@@ -58,6 +58,7 @@ class BrowserSession:
     result: ExecutionView | None = None
     executing: bool = False
     notice: str = ""
+    team6_notice: str = ""
     workflow: WorkflowClient | None = None
     agent: AgentClient | None = None
     agent_view: AgentView | None = None
@@ -252,6 +253,7 @@ def create_app(
                 "A request is already in progress. Wait for its result; do not resend it.",
             )
         session.notice = ""
+        session.team6_notice = ""
 
         if kind == "review":
             if session.result is not None:
@@ -409,6 +411,8 @@ def create_app(
         elif kind in {
             "account_status",
             "select_storage",
+            "connect_team6",
+            "disconnect_team6",
             "sign_in",
             "reconnect",
             "disconnect",
@@ -423,6 +427,26 @@ def create_app(
             try:
                 if kind == "account_status":
                     session.account_view = await session.account.status()
+                elif kind in {"connect_team6", "disconnect_team6"}:
+                    if not session.account_view or not session.account_view.signed_in:
+                        raise HTTPException(
+                            409, "Sign in before connecting Google Cloud."
+                        )
+                    try:
+                        session.account_view = (
+                            await session.account.set_team6_connection(
+                                connected=kind == "connect_team6"
+                            )
+                        )
+                    except httpx.HTTPStatusError as exc:
+                        if kind == "connect_team6" and exc.response.status_code == 403:
+                            session.team6_notice = "No Google Cloud bucket has been assigned to this account. Give the project operator the connection-set ID in the Google Cloud Storage card."
+                        elif (
+                            kind == "connect_team6" and exc.response.status_code == 503
+                        ):
+                            session.team6_notice = "Google Cloud storage settings are incomplete or unavailable. Ask the project operator to check the API service."
+                        else:
+                            raise
                 elif kind == "select_storage":
                     if (
                         session.account_view is None
@@ -438,7 +462,9 @@ def create_app(
                         )
                     previous = session.account_view.storage_implementation
                     session.account_view = await session.account.select_storage(choice)
-                    if choice != previous:
+                    if choice == "team6" and not session.account_view.team6_bucket:
+                        session.notice = "Team 6 selected. Link your bucket before starting a kickoff."
+                    elif choice != previous:
                         session.notice = "Document storage changed. Request a new proposal before approving a kickoff."
                 elif kind == "sign_in":
                     credential = form.get("credential", "")
@@ -491,7 +517,12 @@ def create_app(
                 session.notice = "Account status is unavailable. Refresh status before changing a connection."
         else:
             raise HTTPException(400, "Unknown interface action.")
-        response = RedirectResponse("/", status_code=303)
+        response = RedirectResponse(
+            "/#account"
+            if kind in {"select_storage", "connect_team6", "disconnect_team6"}
+            else "/",
+            status_code=303,
+        )
         if kind in {"sign_in", "logout"}:
             session.agent_view = None
             if isinstance(session.agent, HTTPAgentClient):

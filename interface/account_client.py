@@ -153,6 +153,7 @@ class HTTPAccountClient:
             tuple(connections),
             options.selected if options else None,
             options.team6_bucket if options else None,
+            payload.connection_set_id,
         )
 
     async def usage(self) -> UsageView | None:
@@ -202,6 +203,13 @@ class HTTPAccountClient:
         """Disconnect only the authenticated user's selected provider."""
         self._require_provider(provider)
         await self._request("DELETE", f"/connections/{quote(provider, safe='')}")
+        return await self.status()
+
+    async def set_team6_connection(self, *, connected: bool) -> AccountView:
+        """Link or remove the signed-in user's assigned storage bucket."""
+        await self._request(
+            "PUT" if connected else "DELETE", "/connections/team6/bucket"
+        )
         return await self.status()
 
     async def select_storage(self, implementation: str) -> AccountView:

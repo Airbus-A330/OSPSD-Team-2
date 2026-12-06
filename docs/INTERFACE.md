@@ -293,7 +293,9 @@ private runtime configuration, persistence and remaining cloud-release gates.
 
 ### Test both kickoff storage options
 
-Sign in and open **Account → Document storage for kickoff**. Choose **Dropbox**
+Sign in and open **Account**. On the **Google Cloud Storage** card select
+**Connect Google Cloud**. Once connected, check that the displayed bucket
+name matches your test bucket. Under **Document storage for kickoff**, choose **Dropbox**
 or **Team 6 cloud storage** and select **Save storage choice** before requesting
 a new agent proposal. Both options use your connected Google Calendar and Trello
 list. A bucket hosted on Google Cloud Storage uses the Team 6 option.
@@ -302,5 +304,6 @@ Google Calendar authorization alone does not grant access to that bucket.
 To test each option, request a kickoff using a unique lowercase document path,
 review and approve it, then verify the document in the selected Dropbox account
 or bucket and the corresponding calendar event and Trello card. Switch storage
-and request a fresh proposal for the second run. If Team 6 is unavailable for
-your account, follow the [bucket setup instructions](STORAGE.md#link-a-team-6-bucket-to-a-signed-in-user).
+and request a fresh proposal for the second run. If the saved Team 6 choice shows
+**Bucket setup required**, use **Connect Google Cloud**. If the bucket has not
+been assigned to you, give the ID under **Bucket setup details** to your operator and follow the [bucket setup instructions](STORAGE.md#link-a-team-6-bucket-to-a-signed-in-user).
