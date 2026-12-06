@@ -49,6 +49,7 @@ class _RegisteredProposal(BaseModel):
     run_id: StrictStr
     owner: StrictStr | None = None
     action: dict[str, JsonValue]
+    storage_destination: StrictStr | None = None
     state: Literal["pending"]
 
 
@@ -121,6 +122,7 @@ class HttpProposalRegistrar:
                     "digest": record.digest,
                     "authoritative": True,
                     "connection_set_id": self._connection,
+                    "storage_destination": record.storage_destination,
                     "effects": (
                         *proposal.effects,
                         f"Connection set: {self._connection}",

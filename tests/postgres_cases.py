@@ -319,3 +319,36 @@ def test_hosted_readiness_requires_reachable_database(target, monkeypatch):
         with transaction(target) as db:
             db.execute("ALTER TABLE agent_run_owners RENAME TO inaccessible_owners")
         assert api.get("/readyz").status_code == 503
+
+
+def test_storage_selection_and_approval_revision_survive_independent_connections(
+    target,
+):
+    key = os.urandom(32)
+    a = ProviderConnectionStore(target, key)
+    other_process = ProviderConnectionStore(Postgres(target.url), key)
+    old = a.connection_set("owner")
+    other = a.connection_set("other")
+    a.connect(
+        "owner", "storage_team6", ProviderConnection("test-bucket", "", None, b"test")
+    )
+    a.select_storage("owner", team6=True)
+    revision = other_process.connection_set("owner")
+    assert (
+        other_process.storage_destination("owner", revision) == "Team 6 · test-bucket"
+    )
+    assert not other_process.permission("other", revision)
+    assert not other_process.permission("owner", old)
+    assert other_process.owner_for_revision(revision) == "owner"
+    with transaction(target) as db:
+        assert (
+            db.execute(
+                "SELECT owner FROM connection_sets WHERE set_id=$1", (revision,)
+            ).fetchone()
+            is None
+        )
+    other_process.select_storage("owner", team6=False)
+    assert not a.permission("owner", revision)
+    with pytest.raises(PermissionError):
+        a.storage_destination("owner", revision)
+    assert a.permission("other", other)

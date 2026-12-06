@@ -7,7 +7,7 @@ import os
 from collections.abc import Mapping
 from urllib.parse import urlsplit
 
-from app.database import configured_database, production_database, transaction
+from app.database import configured_database, production_database
 from app.provider_connections import ProviderConnection, ProviderConnectionStore
 from app.storage_composition import S3_FIELDS
 
@@ -56,20 +56,17 @@ def main() -> None:
             os.environ["PROVIDER_ENCRYPTION_KEY"], altchars=b"-_", validate=True
         ),
     )
-    with transaction(database) as db:
-        row = db.execute(
-            "SELECT owner FROM connection_sets WHERE set_id=$1", (args.connection_set,)
-        ).fetchone()
-    if row is None:
+    owner = store.owner_for_revision(args.connection_set)
+    if owner is None:
         parser.error("Unknown or outdated connection-set ID.")
     if args.unlink:
-        store.disconnect(row[0], "storage_team6")
+        store.disconnect(owner, "storage_team6")
     else:
         try:
             grant = bucket_connection(os.environ)
         except ValueError as exc:
             parser.error(str(exc))
-        store.connect(row[0], "storage_team6", grant)
+        store.connect(owner, "storage_team6", grant)
 
 
 if __name__ == "__main__":

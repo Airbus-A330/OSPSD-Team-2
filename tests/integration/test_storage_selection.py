@@ -2,7 +2,9 @@
 
 import base64
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
+from threading import Event
 from datetime import UTC, datetime
 from unittest.mock import Mock
 
@@ -17,6 +19,14 @@ from app.provider_connections import ProviderConnection, ProviderConnectionStore
 from app.provision_team6 import bucket_connection, main as provision
 from app.user_workflow import configured_resolver
 from interface.account_client import HTTPAccountClient
+from interface.agent_client import HTTPAgentClient
+from interface.tests.test_cli import (
+    API_URL,
+    AGENT_URL,
+    decisions as decisions,
+    stack as stack,
+)
+from tests.test_project_kickoff_workflow import ControlledStorage
 from interface.tests.support import Inputs
 from interface.web import create_app as create_ui
 
@@ -170,3 +180,133 @@ def test_operator_links_and_removes_only_the_specified_owners_bucket(
     )
     provision()
     assert store.get("a", "storage_team6") is None
+
+
+def test_legacy_dropbox_resolver_cannot_accept_a_team6_revision(tmp_path):
+    from app.database import transaction
+
+    path = tmp_path / "rollback.sqlite"
+    store = ProviderConnectionStore(path, b"k" * 32)
+    store.connect("owner", "storage", ProviderConnection("dropbox", "", None, b"{}"))
+    store.connect("owner", "storage_team6", bucket_connection(SETTINGS))
+    store.select_storage("owner", team6=True)
+    approved_revision = store.connection_set("owner")
+    assert store.permission("owner", approved_revision)
+    # Exact permission query from the pre-selector resolver, against the same database.
+    with transaction(path) as db:
+        assert (
+            db.execute(
+                "SELECT 1 FROM connection_sets WHERE owner=$1 AND set_id=$2",
+                ("owner", approved_revision),
+            ).fetchone()
+            is None
+        )
+
+
+@pytest.mark.parametrize("team6", [False, True])
+def test_approval_card_keeps_registered_destination_after_switch(stack, team6):
+    owner = stack.owners["a"]
+    stack.connections.connect(
+        owner,
+        "storage",
+        ProviderConnection("dbid:account12345678", "", None, b"fixture"),
+    )
+    stack.connections.connect(owner, "storage_team6", bucket_connection(SETTINGS))
+    stack.connections.select_storage(owner, team6=team6)
+    account = HTTPAccountClient(
+        API_URL, token=stack.tokens["a"], transport=stack.transport()
+    )
+    agent = HTTPAgentClient(
+        AGENT_URL,
+        stack.tokens["a"],
+        approval_url=API_URL + "/approved",
+        connection_set=account.connection_set,
+        transport=stack.transport(),
+    )
+    label = "Team 6 · bucket-a" if team6 else "Dropbox · account ending in 12345678"
+    with TestClient(create_ui(agent_factory=lambda: agent)) as ui:
+        csrf = Inputs(ui.get("/").text).values["csrf"]
+
+        def submit(action, **fields):
+            return ui.post(
+                "/action", data={"csrf": csrf, "action": action, **fields}
+            ).text
+
+        page = submit("agent_submit", message="Prepare kickoff")
+        assert f"Create · {label}</h4>" in page
+        assert "/team2/milestone-3-kickoff.md" in page
+        stack.connections.select_storage(owner, team6=not team6)
+        refreshed = submit("agent_refresh")
+        assert f"Create · {label}</h4>" in refreshed
+        fields = Inputs(refreshed).values
+        with httpx.Client(
+            base_url=API_URL + "/approved/",
+            headers={"Authorization": "Bearer " + stack.tokens["a"]},
+            transport=stack.transport(),
+        ) as client:
+            record = client.get("proposals/" + fields["proposal_id"]).json()
+            assert record["storage_destination"] == label
+            assert record["digest"] == fields["digest"]
+            denied = client.post(
+                "proposals/" + fields["proposal_id"] + "/approve",
+                json={"digest": record["digest"]},
+            )
+            assert denied.status_code == 403
+        assert stack.provider_calls == []
+
+
+def test_switch_during_approved_execution_stops_after_inflight_write(
+    stack, monkeypatch
+):
+    owner = stack.owners["a"]
+    stack.connections.connect(owner, "storage_team6", bucket_connection(SETTINGS))
+    stack.connections.select_storage(owner, team6=True)
+    dispatched, release = Event(), Event()
+    create = ControlledStorage.create
+
+    def blocked_create(self, path, content):
+        dispatched.set()
+        assert release.wait(10)
+        return create(self, path, content)
+
+    monkeypatch.setattr(ControlledStorage, "create", blocked_create)
+    with httpx.Client(
+        base_url=API_URL,
+        headers={"Authorization": "Bearer " + stack.tokens["a"]},
+        transport=stack.transport(),
+    ) as client:
+        revision = stack.connections.connection_set(owner)
+        result = client.post(
+            AGENT_URL + "/agent/requests",
+            json={"goal": "Prepare kickoff"},
+            headers={"X-Connection-Set": revision},
+        ).json()
+        proposal = result["proposal"]
+        path = "/approved/proposals/" + proposal["proposal_id"]
+        assert (
+            client.post(
+                path + "/approve", json={"digest": proposal["digest"]}
+            ).status_code
+            == 200
+        )
+        with ThreadPoolExecutor(1) as pool:
+            future = pool.submit(client.post, path + "/execute")
+            try:
+                assert dispatched.wait(10)
+                assert (
+                    client.put(
+                        "/connections/storage/implementation",
+                        json={"implementation": "dropbox"},
+                    ).status_code
+                    == 204
+                )
+            finally:
+                release.set()
+            assert future.result().status_code >= 400
+        record = client.get(path).json()
+        assert record["state"] == "uncertain"
+        assert (
+            record["progress"]["storage"]["document"]["path"]
+            == "/team2/milestone-3-kickoff.md"
+        )
+        assert stack.provider_calls == ["storage"]

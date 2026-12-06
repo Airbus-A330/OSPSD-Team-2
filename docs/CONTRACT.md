@@ -709,3 +709,18 @@ approved for a previous destination cannot execute against the new one.
 `selected` and `team6_bucket` (a display name or null). The existing
 `providers.storage` status and OAuth routes describe the Dropbox connection.
 Calendar and issue-tracker choices are independent of document storage.
+
+
+### Storage revision on a kickoff approval
+
+Treat connection-set IDs as opaque strings. Team 6 selections return a
+namespaced revision that fails the exact-ID check on a Dropbox-only server.
+A current Team 6 revision is accepted by the bucket provisioning command.
+A change of owner, target or selected provider invalidates the prior binding.
+
+For newly registered hosted kickoffs the approval API returns and persists an
+additional read-only `storage_destination` label with the proposal. The agent
+includes this label in its authoritative proposal. It describes the stored
+action's exact connection revision and has no role in authorization. Clients
+may encounter older proposals without it. See [Storage](STORAGE.md#approval-destinations-and-rollback)
+for adapter uncertainty and release rollback.

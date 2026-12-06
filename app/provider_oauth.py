@@ -4,6 +4,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import time
 from datetime import timezone
 from urllib.parse import urlencode, urlsplit
@@ -187,7 +188,14 @@ class ProviderOAuth:
             if not isinstance(expires, int) or expires <= 0:
                 raise OAuthError("Provider returned invalid expiration")
             if self.provider == "storage":
+                account_id = result.get("account_id")
                 return {
+                    **(
+                        {"_account_id": account_id}
+                        if isinstance(account_id, str)
+                        and re.fullmatch(r"dbid:[A-Za-z0-9_-]{8,120}", account_id)
+                        else {}
+                    ),
                     "refresh_token": refresh,
                     "access_token": access,
                     "_expires_in": str(expires),

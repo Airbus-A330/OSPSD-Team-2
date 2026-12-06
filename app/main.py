@@ -183,6 +183,9 @@ def create_app(
             approval_identity,
             KickoffActions(permission, resolver.workflow),
             owns_run=owns_run,
+            storage_destination=connections.storage_destination
+            if connections
+            else None,
         )
         application.mount("/approved", approved)
         application.state.approved_execution_ready = True

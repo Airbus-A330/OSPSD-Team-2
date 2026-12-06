@@ -113,7 +113,7 @@ def callback(
             "primary"
             if provider == "calendar"
             else (
-                "dropbox"
+                (values.pop("_account_id", "") or "dropbox")
                 if provider == "storage"
                 else existing.account_id
                 if existing is not None

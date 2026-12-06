@@ -12,6 +12,8 @@ from cloud_storage_api import (
     StorageError,
 )
 
+from storage_service.shared_storage import SharedDocumentStorage  # type: ignore[import-untyped]
+
 from app.errors import (
     InvalidInputError,
     NotFoundError,
@@ -55,9 +57,15 @@ def create_document(storage: DocumentStorage, path: str, content: bytes) -> File
         raise InvalidInputError(
             "Invalid storage document", public_message="Invalid storage document"
         ) from None
-    except StorageNotFoundError:
-        raise NotFoundError("Storage resource not found") from None
-    except StoragePermissionDeniedError:
+    except (StorageNotFoundError, StoragePermissionDeniedError) as error:
+        # Team 6 v0.2.0 uses these same errors for upload and post-upload stat.
+        # The shared create result does not tell us which operation failed.
+        if isinstance(storage, SharedDocumentStorage):
+            raise StorageWriteUncertainError(
+                "Storage write outcome is uncertain"
+            ) from None
+        if isinstance(error, StorageNotFoundError):
+            raise NotFoundError("Storage resource not found") from None
         raise PermissionDeniedError("Storage access denied") from None
     except StorageError:
         # The shared contract does not distinguish pre-write transport failures

@@ -30,6 +30,7 @@ class _AgentProposal(BaseModel):
     proposal_id: StrictStr
     authoritative: bool = False
     connection_set_id: StrictStr | None = None
+    storage_destination: StrictStr | None = None
     digest: StrictStr = Field(pattern=r"^[0-9a-f]{64}$")
     tool_name: StrictStr
     method: Literal["POST", "PUT", "PATCH", "DELETE"]
@@ -418,7 +419,7 @@ def _proposal_view(proposal: _AgentProposal) -> Proposal:
         displayed = (
             ProposedChange(
                 "create",
-                "Cloud Storage",
+                proposal.storage_destination or "Cloud Storage",
                 str(changes.get("document_path", "Configured document destination")),
                 {},
                 {
