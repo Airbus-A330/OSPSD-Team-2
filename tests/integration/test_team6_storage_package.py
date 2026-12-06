@@ -153,11 +153,11 @@ def test_uncertain_team6_write_is_not_retried_by_our_adapter(sdk: Mock) -> None:
     assert sdk.upload_fileobj.call_count == 1
 
 
-@pytest.mark.parametrize("failed", [False, True])
+@pytest.mark.parametrize("failure", ["", "upload", "confirmation"])
 def test_existing_http_workflow_uses_team6_and_preserves_partial_results(
     sdk: Mock,
     monkeypatch: pytest.MonkeyPatch,
-    failed: bool,
+    failure: str,
 ) -> None:
     calendar = Mock()
     calendar.create.return_value = Event(
@@ -178,7 +178,9 @@ def test_existing_http_workflow_uses_team6_and_preserves_partial_results(
         "open_issue_creator",
         lambda: nullcontext(issues),
     )
-    if failed:
+    if failure == "confirmation":
+        deny_metadata_after_upload(sdk)
+    elif failure == "upload":
         sdk.upload_fileobj.side_effect = EndpointConnectionError(
             endpoint_url="https://private-provider.invalid"
         )
@@ -202,7 +204,9 @@ def test_existing_http_workflow_uses_team6_and_preserves_partial_results(
             },
         )
     body = response.json()
-    if failed:
+    if failure:
+        assert sdk.upload_fileobj.call_count == 1
+        assert body["error"]["retryable"] is False
         assert response.status_code == 502
         assert body["failed_step"] == "storage"
         assert body["steps"]["calendar"] == {"outcome": "not_attempted"}
@@ -232,3 +236,29 @@ def test_real_team6_construction_does_not_contact_provider(
     )
     with contextmanager(get_document_storage)() as storage:
         assert isinstance(storage, DocumentStorage)
+
+
+def deny_metadata_after_upload(sdk: Mock) -> None:
+    preflight = sdk.head_object.side_effect
+
+    def head(**kwargs):
+        if sdk.upload_fileobj.called:
+            raise ClientError(
+                {
+                    "Error": {"Code": "AccessDenied"},
+                    "ResponseMetadata": {"HTTPStatusCode": 403},
+                },
+                "HeadObject",
+            )
+        return preflight(**kwargs)
+
+    sdk.head_object.side_effect = head
+
+
+def test_upload_then_denied_metadata_is_uncertain_and_never_retried(sdk):
+    deny_metadata_after_upload(sdk)
+    with contextmanager(get_document_storage)() as storage:
+        with pytest.raises(StorageWriteUncertainError) as caught:
+            create_document(storage, PATH, CONTENT)
+    assert not caught.value.retryable
+    assert sdk.upload_fileobj.call_count == 1

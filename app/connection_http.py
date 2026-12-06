@@ -113,7 +113,7 @@ def callback(
             "primary"
             if provider == "calendar"
             else (
-                "dropbox"
+                (values.pop("_account_id", "") or "dropbox")
                 if provider == "storage"
                 else existing.account_id
                 if existing is not None
@@ -231,9 +231,29 @@ def connect(
     )
 
 
+class StorageSelection(BaseModel):
+    """Document storage implementation for future kickoff proposals."""
+
+    model_config = ConfigDict(extra="forbid")
+    implementation: Literal["dropbox", "team6"]
+
+
+@router.put("/storage/implementation", status_code=204)
+def select_storage(
+    body: StorageSelection, request: Request, owner: str = Depends(identity)
+) -> None:
+    """Switch the owner's document destination without disconnecting any account."""
+    try:
+        _store(request).select_storage(owner, team6=body.implementation == "team6")
+    except LookupError:
+        raise HTTPException(
+            409, detail="Team 6 storage is not configured for this account"
+        ) from None
+
+
 @router.get("")
 def connection_status(
-    request: Request, owner: str = Depends(identity)
+    request: Request, owner: str = Depends(identity), storage_options: bool = False
 ) -> dict[str, object]:
     """Return owner-scoped connection status without credential material."""
     store = _store(request)
@@ -253,7 +273,19 @@ def connection_status(
                 "needs_reconnect": connection_needs_attention(provider, connection),
             }
         )
-    return {"connection_set_id": store.connection_set(owner), "providers": result}
+    response: dict[str, object] = {
+        "connection_set_id": store.connection_set(owner),
+        "providers": result,
+    }
+    if storage_options:
+        grant = store.get(owner, "storage_team6")
+        response["storage_options"] = {
+            "selected": "team6" if store.uses_team6(owner) else "dropbox",
+            "team6_bucket": grant.account_id
+            if grant and grant.status == "connected"
+            else None,
+        }
+    return response
 
 
 @router.delete("/{provider}")

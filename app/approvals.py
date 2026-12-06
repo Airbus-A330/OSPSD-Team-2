@@ -13,7 +13,7 @@ from app.database import (
     Connection,
     Target,
     Lock,
-    add_timestamp_column,
+    add_column,
     initialize_schema,
     transaction,
 )
@@ -113,7 +113,8 @@ class ApprovalStore:
             )
         """)
         # Usage reporting only; NULL for proposals decided before this column.
-        add_timestamp_column(db, "exact_approvals", "decided_at")
+        add_column(db, "exact_approvals", "decided_at", "DOUBLE PRECISION")
+        add_column(db, "exact_approvals", "storage_destination", "TEXT")
 
     @contextmanager
     def _transaction(self) -> Iterator[Connection]:
@@ -128,6 +129,7 @@ class ApprovalStore:
         *,
         now: float,
         expires: float,
+        storage_destination: str | None = None,
     ) -> str:
         """Store an unapproved snapshot, superseding unclaimed proposals for a run."""
         self._validate_time(now)
@@ -160,9 +162,17 @@ class ApprovalStore:
             )
             db.execute(
                 "INSERT INTO exact_approvals "
-                "(id, owner, run_id, snapshot, digest, expires, state, outcome) "
-                "VALUES ($1, $2, $3, $4, $5, $6, 'pending', NULL)",
-                (proposal_id, owner, run_id, snapshot, digest, expires),
+                "(id, owner, run_id, snapshot, digest, expires, state, outcome, storage_destination) "
+                "VALUES ($1, $2, $3, $4, $5, $6, 'pending', NULL, $7)",
+                (
+                    proposal_id,
+                    owner,
+                    run_id,
+                    snapshot,
+                    digest,
+                    expires,
+                    storage_destination,
+                ),
             )
         return proposal_id
 
@@ -402,6 +412,11 @@ class ApprovalStore:
             "run_id": row["run_id"],
             "digest": row["digest"],
             "action": json.loads(row["snapshot"]),
+            **(
+                {"storage_destination": row["storage_destination"]}
+                if row["storage_destination"] is not None
+                else {}
+            ),
             "state": row["state"],
             "expires": row["expires"],
             "outcome": json.loads(row["outcome"]) if row["outcome"] else None,

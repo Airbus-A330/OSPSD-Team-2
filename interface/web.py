@@ -408,6 +408,7 @@ def create_app(
                 session.agent_pending = False
         elif kind in {
             "account_status",
+            "select_storage",
             "sign_in",
             "reconnect",
             "disconnect",
@@ -422,6 +423,23 @@ def create_app(
             try:
                 if kind == "account_status":
                     session.account_view = await session.account.status()
+                elif kind == "select_storage":
+                    if (
+                        session.account_view is None
+                        or not session.account_view.signed_in
+                    ):
+                        raise HTTPException(
+                            409, "Sign in before selecting document storage."
+                        )
+                    choice = form.get("implementation", "")
+                    if choice not in {"dropbox", "team6"}:
+                        raise HTTPException(
+                            422, "Select a supported document storage provider."
+                        )
+                    previous = session.account_view.storage_implementation
+                    session.account_view = await session.account.select_storage(choice)
+                    if choice != previous:
+                        session.notice = "Document storage changed. Request a new proposal before approving a kickoff."
                 elif kind == "sign_in":
                     credential = form.get("credential", "")
                     if not credential:

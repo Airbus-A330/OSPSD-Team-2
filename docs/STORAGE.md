@@ -92,15 +92,14 @@ Construction makes no provider call. The factory disables the SDK's built-in
 session on normal completion or failure. All SDK-specific construction stays
 in this file. To add a second conforming team later, add its package and a
 selector branch here; workflow code continues to consume `DocumentStorage`.
-Only `team3` is supported today. This does not establish the milestone's
-different-team live swap evidence.
+The Team 6 S3 configuration is documented below. Hosted swap evidence requires a live walkthrough.
 
 ## Workflow handoff and errors
 
 The workflow owner can inject `DocumentStorage` using
 `Depends(get_document_storage)` and call
 `create_document(storage, path, content)` from `app.storage`. That helper
-depends only on the shared contract and existing Team 2 errors. It creates once
+uses the shared create operation and maps adapter errors to Team 2 outcomes. It creates once
 and returns `FileInfo`. For example, saving a fixed UTF-8 meeting summary at
 `/hw3-meeting-<stable-workflow-id>.md` returns the document path, size, and revision
 for the combined result. The actual scenario and route belong to the workflow
@@ -116,7 +115,7 @@ attribute that failure to storage setup, separately from a failed create call.
 | Invalid request, invalid operation, file too large | `InvalidInputError` / `invalid_input` | Failed; correct input |
 | Existing destination | `StorageConflictError`; workflow HTTP 409 / `conflict` | Failed create; inspect existing metadata/content, never infer success |
 | Missing resource | `NotFoundError` / `not_found` | Failed; inspect configuration/path |
-| Permission denied | `PermissionDeniedError` / `access_denied` | Failed; correct access |
+| Confirmed permission denial (Dropbox) | `PermissionDeniedError` / `access_denied` | Failed; correct access |
 | Provider error, unavailable, or other shared storage error | `StorageWriteUncertainError` / `provider_error` | Uncertain; reconcile before retry |
 
 Every write error has `retryable=false`. HW1 has no dedicated conflict member,
@@ -283,3 +282,69 @@ Dropbox would conflict. Repeating an accepted path still yields 409 on conflict.
 This does not promise identical Unicode normalization/case-folding across
 providers or atomic concurrent creation. Existing mixed-case files are not
 renamed or migrated; inspect them before submitting a lowercase replacement.
+
+### Link a Team 6 bucket to a signed-in user
+
+For the signed-in workflow, provision the user's own bucket once. An operator
+with access to the API database runs the following in the API environment.
+Verify the intended owner and their bucket first. The owner can obtain their
+current non-secret connection-set ID from the authenticated connections response
+or from the expected effects of their latest agent proposal.
+
+Supply the five `S3_*` settings from the Team 6 configuration table above for
+that user's bucket through a private operator environment. For Google Cloud
+Storage use its S3-compatible endpoint and the bucket's authorized HMAC key pair.
+Never paste private keys into chat, the UI, or a PR.
+
+```sh
+python -m app.provision_team6 CURRENT_CONNECTION_SET_ID
+```
+
+The command stores credentials encrypted, bound to that owner. Refresh account
+status in the browser to enable the Team 6 option. Provisioning does not test
+bucket permissions or switch the user's choice. To rotate keys, rerun with
+fresh values and the current connection-set ID. To remove the grant, run the
+same command with `--unlink`. If the removed grant was selected, execution
+stops until the user chooses Dropbox or gets a new bucket connection.
+
+### Approval destinations and rollback
+
+The approval card records the owner's storage destination at proposal creation.
+For Dropbox it shows a masked account ID when available, with a connection
+reference for older grants. For Team 6 it shows the linked bucket name. The
+document path appears on the same card. A switch or relink requires a fresh
+proposal. Reopening an existing proposal retains the original label.
+
+Team 6 v0.2.0 uploads and then reads metadata before returning from
+`DocumentStorage.create`. The shared adapter may report permission denied or
+not found at either phase. Team 2 treats these outcomes as uncertain and
+non-retryable for that adapter. Inspect the exact object path using the
+approved account before attempting another write. A confirmed create-only
+conflict or local validation error retains its existing outcome.
+
+Before restoring an API or agent image that predates storage selection:
+
+1. Pause inbound kickoff submissions, approvals, executions and connection
+   changes for all replicas (including direct API/agent clients). Pause bucket
+   provisioning. Drain active requests before stopping the current workers.
+   A storage request already sent can finish. Inspect durable progress and
+   reconcile any uncertain write directly at the approved destination.
+2. In the API's shared database, invalidate the revisions of owners currently
+   using Team 6 and clear that selection in one transaction while traffic is
+   paused. Keep credentials and approval history. Run the following only on
+   the intended database after verifying the affected count.
+
+   ```sql
+   BEGIN;
+   SELECT COUNT(*) FROM team6_storage_selections;
+   DELETE FROM connection_sets
+     WHERE owner IN (SELECT owner FROM team6_storage_selections);
+   DELETE FROM team6_storage_selections;
+   COMMIT;
+   ```
+
+3. Restore both services to the reviewed prior digest. Verify health and confirm
+   an affected account gets a fresh revision and must submit a new proposal
+   for Dropbox before resuming traffic. A Team 6 revision issued by the fixed
+   version also fails the old image's exact-ID lookup even during a mixed-version
+   rollout. Preserve the previous approval's recorded outcome; never replay it.

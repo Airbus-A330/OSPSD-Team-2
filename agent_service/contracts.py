@@ -119,6 +119,7 @@ class Proposal(BaseModel):
     proposal_id: StrictStr
     authoritative: bool = False
     connection_set_id: StrictStr | None = None
+    storage_destination: StrictStr | None = None
     digest: Annotated[StrictStr, Field(pattern=r"^[0-9a-f]{64}$")]
     tool_name: StrictStr
     method: Literal["POST", "PUT", "PATCH", "DELETE"]

@@ -4,11 +4,21 @@ from dataclasses import dataclass, field
 from app.database import Connection, Target, Lock, transaction, initialize_schema
 import os
 import json
+import re
 import sqlite3
 import time
 from uuid import uuid4
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+
+# Legacy images authorize by comparing the supplied ID directly to connection_sets.set_id.
+# A Team 6 approval must therefore never carry the raw ID that older Dropbox code accepts.
+_CURRENT_SETS = """
+    SELECT c.owner, CASE WHEN t.owner IS NULL THEN c.set_id ELSE 'team6.' || c.set_id END AS revision,
+           CASE WHEN t.owner IS NULL THEN 'storage' ELSE 'storage_team6' END AS storage_key
+    FROM connection_sets c LEFT JOIN team6_storage_selections t ON c.owner=t.owner
+"""
 
 
 @dataclass(frozen=True)
@@ -66,6 +76,9 @@ class ProviderConnectionStore:
         connection.execute(
             "CREATE TABLE IF NOT EXISTS connection_sets (set_id TEXT PRIMARY KEY, owner TEXT NOT NULL UNIQUE)"
         )
+        connection.execute(
+            "CREATE TABLE IF NOT EXISTS team6_storage_selections (owner TEXT PRIMARY KEY)"
+        )
         if not isinstance(connection, sqlite3.Connection):
             return
         columns = {
@@ -87,7 +100,8 @@ class ProviderConnectionStore:
                 (uuid4().hex, owner),
             )
             row = connection.execute(
-                "SELECT set_id FROM connection_sets WHERE owner = $1", (owner,)
+                f"SELECT revision FROM ({_CURRENT_SETS}) AS sets WHERE owner=$1",
+                (owner,),
             ).fetchone()
         if row is None:
             raise RuntimeError("Connection set could not be created")
@@ -97,10 +111,82 @@ class ProviderConnectionStore:
         """Check ownership of a connection set without revealing its contents."""
         with transaction(self._database) as connection:
             row = connection.execute(
-                "SELECT 1 FROM connection_sets WHERE owner = $1 AND set_id = $2",
+                f"SELECT 1 FROM ({_CURRENT_SETS}) AS sets WHERE owner=$1 AND revision=$2",
                 (owner, connection_set_id),
             ).fetchone()
         return row is not None
+
+    def owner_for_revision(self, revision: str) -> str | None:
+        """Resolve the operator's current public revision for bucket provisioning."""
+        with transaction(self._database) as db:
+            row = db.execute(
+                f"SELECT owner FROM ({_CURRENT_SETS}) AS sets WHERE revision=$1",
+                (revision,),
+            ).fetchone()
+        return str(row[0]) if row else None
+
+    def storage_destination(self, owner: str, revision: str) -> str:
+        """Read the label and verify the exact owner/revision in one database snapshot."""
+        with transaction(self._database) as db:
+            row = db.execute(
+                f"""
+                SELECT sets.storage_key, grant_row.account_id FROM ({_CURRENT_SETS}) AS sets
+                LEFT JOIN provider_connections grant_row
+                  ON sets.owner=grant_row.owner AND sets.storage_key=grant_row.provider
+                WHERE sets.owner=$1 AND sets.revision=$2
+            """,
+                (owner, revision),
+            ).fetchone()
+        if row is None:
+            raise PermissionError("Connection set changed")
+        if row[0] == "storage_team6":
+            if not row[1]:
+                raise PermissionError("Bucket is no longer linked")
+            return f"Team 6 · {row[1]}"
+        if not row[1]:
+            return "Dropbox · no linked account"
+        if re.fullmatch(r"dbid:[\w-]{8,120}", row[1], re.ASCII):
+            return f"Dropbox · account ending in {row[1][-8:]}"
+        # Older Dropbox grants stored only the generic target, not a provider account ID.
+        return f"Dropbox · linked account (connection {revision[-8:]})"
+
+    def uses_team6(self, owner: str) -> bool:
+        """Existing accounts use Dropbox until they select their Team 6 connection."""
+        with transaction(self._database) as db:
+            return (
+                db.execute(
+                    "SELECT 1 FROM team6_storage_selections WHERE owner=$1", (owner,)
+                ).fetchone()
+                is not None
+            )
+
+    def select_storage(self, owner: str, *, team6: bool) -> None:
+        """Change the owner's storage choice and invalidate pending approvals atomically."""
+        with transaction(self._database, lock=Lock.PROVIDER) as db:
+            if team6:
+                if (
+                    db.execute(
+                        "SELECT 1 FROM provider_connections WHERE owner=$1 AND provider='storage_team6' AND status='connected'",
+                        (owner,),
+                    ).fetchone()
+                    is None
+                ):
+                    raise LookupError(
+                        "Team 6 storage is not configured for this account"
+                    )
+                result = db.execute(
+                    "INSERT INTO team6_storage_selections (owner) VALUES ($1) ON CONFLICT (owner) DO NOTHING",
+                    (owner,),
+                )
+            else:
+                result = db.execute(
+                    "DELETE FROM team6_storage_selections WHERE owner=$1", (owner,)
+                )
+            if result.rowcount:
+                db.execute(
+                    "UPDATE connection_sets SET set_id=$1 WHERE owner=$2",
+                    (uuid4().hex, owner),
+                )
 
     @staticmethod
     def _associated_data(owner: str, provider: str) -> bytes:

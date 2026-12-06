@@ -1,7 +1,7 @@
 """Configuration and request lifetime for the external storage implementation."""
 
 import os
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 
 from cloud_storage_api import DocumentStorage
 from dropbox_client_impl import (
@@ -14,6 +14,25 @@ from storage_service.config import ConfigError  # type: ignore[import-untyped]
 from storage_service.wiring import document_storage_from_env  # type: ignore[import-untyped]
 
 from app.errors import ProviderFailureError, ProviderUnavailableError
+
+
+S3_FIELDS = ("S3_ENDPOINT", "S3_REGION", "S3_BUCKET", "S3_ACCESS_KEY", "S3_SECRET_KEY")
+
+
+def team6_storage(settings: Mapping[str, str]) -> DocumentStorage:
+    """Construct Team 6 storage only from the explicitly supplied settings."""
+    if settings.get("STORAGE_BACKEND") != "s3" or any(
+        not settings.get(name, "").strip() for name in S3_FIELDS
+    ):
+        raise ProviderUnavailableError(
+            "Team 6 storage configuration is incomplete", provider_involved=False
+        )
+    try:
+        return document_storage_from_env(settings)
+    except ConfigError:
+        raise ProviderUnavailableError(
+            "Team 6 storage configuration is invalid", provider_involved=False
+        ) from None
 
 
 def get_document_storage() -> Iterator[DocumentStorage]:
@@ -30,27 +49,7 @@ def get_document_storage() -> Iterator[DocumentStorage]:
     """
     selection = os.environ.get("STORAGE_IMPLEMENTATION")
     if selection == "team6":
-        # A memory backend must never masquerade as the real-provider swap.
-        required = (
-            "S3_ENDPOINT",
-            "S3_REGION",
-            "S3_BUCKET",
-            "S3_ACCESS_KEY",
-            "S3_SECRET_KEY",
-        )
-        if os.environ.get("STORAGE_BACKEND") != "s3" or any(
-            not os.environ.get(name, "").strip() for name in required
-        ):
-            raise ProviderUnavailableError(
-                "Team 6 storage configuration is incomplete", provider_involved=False
-            )
-        try:
-            storage = document_storage_from_env(os.environ)
-        except ConfigError:
-            raise ProviderUnavailableError(
-                "Team 6 storage configuration is invalid", provider_involved=False
-            ) from None
-        yield storage
+        yield team6_storage(os.environ)
         return
     if selection != "team3":
         raise ProviderFailureError(

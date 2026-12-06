@@ -81,6 +81,7 @@ def create_approval_app(
     actions: AuthorizedActions,
     *,
     owns_run: Callable[[str, str], bool] | None = None,
+    storage_destination: Callable[[str, str], str] | None = None,
     clock: Callable[[], float] = time.time,
     limits: ExecutionLimits = ExecutionLimits(),
 ) -> FastAPI:
@@ -133,9 +134,21 @@ def create_approval_app(
         authorize(user, body.action)
         now = clock()
         try:
-            proposal_id = store.propose(
-                user, body.run_id, body.action, now=now, expires=now + 900
+            destination = (
+                storage_destination(user, body.action.connection_id)
+                if storage_destination
+                else None
             )
+            proposal_id = store.propose(
+                user,
+                body.run_id,
+                body.action,
+                now=now,
+                expires=now + 900,
+                storage_destination=destination,
+            )
+        except PermissionError:
+            raise HTTPException(403, "Storage destination changed") from None
         except ApprovalRejected:
             raise HTTPException(409, "Run cannot accept a new proposal") from None
         return store.inspect(user, proposal_id)

@@ -171,6 +171,10 @@ class FakeAccount:
         self.actions.append(("disconnect", provider))
         return self._connected("disconnected")
 
+    async def select_storage(self, implementation: str) -> AccountView:
+        self.actions.append(("select_storage", implementation))
+        return self.view
+
     async def update_target(self, provider: str, target: str) -> AccountView:
         self.actions.append(("target", f"{provider}:{target}"))
         return self._connected("connected")

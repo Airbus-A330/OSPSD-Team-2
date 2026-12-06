@@ -89,20 +89,19 @@ def configured_database(sqlite_setting: str, shared: Postgres | None) -> Target 
     return Path(path) if path else None
 
 
-def add_timestamp_column(connection: Connection, table: str, column: str) -> None:
-    """Add a nullable epoch-seconds column once; call under the schema lock.
+def add_column(connection: Connection, table: str, column: str, sql_type: str) -> None:
+    """Add a nullable column once; call under the schema lock.
 
-    ``table`` and ``column`` are code constants, never user input.
+    Table, column and type are code constants, never user input.
     """
     if not isinstance(connection, sqlite3.Connection):
-        # PostgreSQL REAL is single precision; epoch seconds need DOUBLE.
         connection.execute(
-            f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {column} DOUBLE PRECISION"
+            f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {column} {sql_type}"
         )
         return
     columns = {row[1] for row in connection.execute(f"PRAGMA table_info({table})")}
     if column not in columns:
-        connection.execute(f"ALTER TABLE {table} ADD COLUMN {column} REAL")
+        connection.execute(f"ALTER TABLE {table} ADD COLUMN {column} {sql_type}")
 
 
 def initialize_schema(

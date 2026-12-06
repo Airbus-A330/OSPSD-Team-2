@@ -696,6 +696,35 @@ Do not modify the public API merely to match an external provider's representati
 - The Level 5 error contract above is frozen; provider translation and HTTP
   integration must implement it without exposing provider-specific details.
 
+### Kickoff document storage selection
+
+`PUT /connections/storage/implementation` requires the caller's Team 2 session
+and JSON with one field, `implementation` (`dropbox` or `team6`). Success returns
+204. Selecting Team 6 without an owned bucket connection returns 409. An invalid
+choice returns 400. Existing accounts default to Dropbox. Switching preserves
+both providers' grants and rotates the owner's connection-set ID, so proposals
+approved for a previous destination cannot execute against the new one.
+
+`GET /connections?storage_options=true` adds a `storage_options` object with
+`selected` and `team6_bucket` (a display name or null). The existing
+`providers.storage` status and OAuth routes describe the Dropbox connection.
+Calendar and issue-tracker choices are independent of document storage.
+
+
+### Storage revision on a kickoff approval
+
+Treat connection-set IDs as opaque strings. Team 6 selections return a
+namespaced revision that fails the exact-ID check on a Dropbox-only server.
+A current Team 6 revision is accepted by the bucket provisioning command.
+A change of owner, target or selected provider invalidates the prior binding.
+
+For newly registered hosted kickoffs the approval API returns and persists an
+additional read-only `storage_destination` label with the proposal. The agent
+includes this label in its authoritative proposal. It describes the stored
+action's exact connection revision and has no role in authorization. Clients
+may encounter older proposals without it. See [Storage](STORAGE.md#approval-destinations-and-rollback)
+for adapter uncertainty and release rollback.
+
 ## Protected Delivery authentication
 
 When enabled, `POST /auth/ci/session` exchanges a GitHub Actions OIDC bearer for a JSON object with `access_token`, `token_type` and `expires_at` (Unix seconds). The response is marked `Cache-Control: no-store`. The API returns 404 when disabled, 401 for an invalid assertion, 403 for a repeated exchange and 503 for unavailable configuration. The server binds the session to one test account and one secondary Calendar. It permits only event creation, individual reads, replacement and deletion. `DELETE /auth/ci/session` revokes the presented CI session and returns 204. See the [Delivery runbook](DELIVERY.md#unattended-ms2-calendar-smoke-on-production) for trust policy, setup, verification and rollback.

@@ -189,6 +189,8 @@ Render deployment; reconcile both before resuming.
 
 ## Rollback
 
+Before restoring a digest that predates selectable storage, follow the [kickoff drain and revision invalidation procedure](STORAGE.md#approval-destinations-and-rollback). Complete the drain before replacing either service.
+
 1. Pause merges. Wait for the running Delivery and cancel obsolete pending runs.
 2. Download the last successful `delivery-<run>-<attempt>` artifact. Require
    `outcome: successful`, `smoke: passed`, `cleanup: confirmed`. Record its exact

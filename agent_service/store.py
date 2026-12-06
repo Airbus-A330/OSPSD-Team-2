@@ -4,7 +4,7 @@ from app.database import (
     Connection,
     Target,
     Lock,
-    add_timestamp_column,
+    add_column,
     initialize_schema,
     transaction,
 )
@@ -83,7 +83,7 @@ class SQLiteRunStore:
             "CREATE TABLE IF NOT EXISTS agent_run_owners (run_id TEXT PRIMARY KEY, owner TEXT NOT NULL)"
         )
         for table in ("agent_conversations", "agent_run_owners"):
-            add_timestamp_column(connection, table, "created_at")
+            add_column(connection, table, "created_at", "DOUBLE PRECISION")
         if not isinstance(connection, sqlite3.Connection):
             return
         columns = {
