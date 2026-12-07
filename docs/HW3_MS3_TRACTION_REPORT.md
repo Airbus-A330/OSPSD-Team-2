@@ -1,0 +1,56 @@
+# Kickoff Handoff MS3 Traction Report
+
+**OSPSD Team 2, Calendar vertical**  
+**Prepared by Nicolas Ollivier | December 6, 2026**
+
+Kickoff Handoff recorded **4 accepted agent requests across 4 conversations** and **0 approved changes with confirmed execution (0/4)** in the observed launch window. Both MS2 scenario targets remain unmeasured. The product usage snapshot ends at **20:55 UTC on December 6** (3:55 p.m. Eastern). The Calendar log extract ends three minutes earlier.
+
+## Recorded product usage
+
+The signed-in Usage page showed 4 accepted agent requests and 0 approved changes with successful execution. Its 14-day view showed four conversation starts, all during December 2–6. The app records each new conversation and its first accepted request with the same timestamp, so those four starts account for all four requests in the view. [Hosted Usage page](https://ospsd-team-2-5ogi.onrender.com/usage) · [Request and session recording](https://github.com/Airbus-A330/OSPSD-Team-2/blob/280503199cb5eba65ef66e03f27af58026508469/agent_service/store.py#L118-L155)
+
+| UTC date | Conversations started |
+| --- | ---: |
+| December 2 | 0 |
+| December 3 | 1 |
+| December 4 | 0 |
+| December 5 | 0 |
+| December 6 through 20:55 UTC | 3 |
+| **Total observed** | **4** |
+
+The Usage page counts agent activity across the deployment. Its approved-change count requires both explicit approval and successful execution. The page provides no count of approval decisions alone and no breakdown of external pilots, team activity, or demos. The aggregates also leave returning users, scenario attempts, abandonment, timing, and guardrail outcomes unknown. [Usage metric definitions](https://github.com/Airbus-A330/OSPSD-Team-2/blob/v0.3.0/docs/evidence/extra-credit/usage-statistics.md)
+
+## Launch outcomes against the MS2 brief
+
+| Scenario | MS2 success criterion | Launch result | December 2 controlled evaluation |
+| --- | --- | --- | --- |
+| S1. Set up a kickoff | At least 80% of initiated kickoffs produce one confirmed agenda, one Trello card, and one Calendar event within five minutes. | Unmeasured. Eligible attempts, confirmed completions, unique users, and timings are unavailable. | 5/5 reached a correct proposal awaiting approval. Provider execution was outside the evaluation. |
+| S2. Check a prior kickoff | At least 90% of initiated checks return a correct per-step summary within 30 seconds. | Unmeasured. Eligible checks, correct summaries, unique users, and timings are unavailable. | 5/5 passed owned-run status checks in 10.670–12.961 seconds using controlled fixtures. |
+
+The evaluation used a Hydrogen model through Antigravity with controlled provider fixtures. A comparable launch rate is unavailable. The brief treats any measured scenario rate based on fewer than five eligible attempts as inconclusive. [MS2 success criteria](https://github.com/Airbus-A330/OSPSD-Team-2/blob/v0.3.0/docs/HW3_MS2_PRODUCT_BRIEF.md#launch-measures-and-guardrails) · [Evaluation and attempt records](https://github.com/Airbus-A330/OSPSD-Team-2/blob/v0.3.0/docs/evidence/agent-evals/2026-12-02/README.md)
+
+## What the hosted walkthrough established
+
+A contributor who reported peer-reviewing for Team 2 reached a proposal with the expected time, Dropbox path, and Trello title. They stopped before approval and wrote, “I had to look up and paste a list ID outside the app.” They also reported that submitting a message reloaded the page and left the previous text in the input. The issue was open with no recorded disposition at review. [Hosted walkthrough #120](https://github.com/Airbus-A330/OSPSD-Team-2/issues/120) · [Peer review attribution](https://github.com/FaizalJnu/OSPSD-TEAM-6/issues/215)
+
+On December 2, Nicolas reported finding the Dropbox agenda, Trello task, and Calendar work session that the agent made for Team 2’s release work. He also reported troubleshooting provider setup. The team record supplies neither a timed attempt nor independent provider verification, so it supports a qualitative example of internal use. [Internal use record](https://github.com/Airbus-A330/OSPSD-Team-2/blob/v0.3.0/docs/evidence/extra-credit/agent-manages-own-work.md)
+
+## Calendar service telemetry
+
+From December 2 at 00:00 through December 6 at 20:52 UTC, the public request-outcomes panel returned **109 rows with 109 distinct request IDs**, all for Calendar release `692597c`. The signed-in dashboard showed the same six Calendar panels. The logs identify the operation, HTTP status, outcome, duration, release, request, and trace. They contain no kickoff, approval, or session identifiers. [Public Grafana snapshot](https://gianthamster2577.grafana.net/public-dashboards/94e9aa89613d4e1faea770e897d47f37?from=1796169600000&to=1796590320000&timezone=utc)
+
+| UTC date | 2xx | 404 | 401 | Total |
+| --- | ---: | ---: | ---: | ---: |
+| December 2 | 10 | 8 | 0 | 18 |
+| December 3 | 20 | 16 | 0 | 36 |
+| December 4–5 | 0 | 0 | 0 | 0 |
+| December 6 through 20:52 UTC | 30 | 24 | 1 | 55 |
+| **Total observed** | **60** | **48** | **1** | **109** |
+
+The 60 successful responses and 48 not-found responses fall into 12 nine-request sequences matching the Calendar smoke test and its cleanup, including missing-resource checks. The classification comes from the sequence of operations and statuses. The remaining response was a Create HTTP 401 with an unidentified caller. These are service request counts. [Calendar smoke script](https://github.com/Airbus-A330/OSPSD-Team-2/blob/v0.3.0/scripts/smoke_calendar.py)
+
+## Evidence needed to score the full launch window
+
+- Use the complete December 2–6 UTC window and timestamped production run, session, approval, and provider outcome records. Count each initiated S1 run once and the first S2 check of a given run per user session. Deduplicate clarifications and repeat clicks. Include failures, refusals, cancellations, and abandonment in the denominators. Exclude labeled demos and controlled tests and count uncertain effects separately.
+- Report attempts, unique users, and timed completions for each scenario. For S1, check all three provider records and the five-minute limit. For S2, check the summary against durable outcomes and available provider evidence within 30 seconds.
+- Count distinct users with at least two eligible sessions, requests explicitly approved, and approved requests that completed execution. Preserve missing and untimestamped evidence as unknown. Apply the MS2 rollout pause if a guardrail violation is confirmed.
