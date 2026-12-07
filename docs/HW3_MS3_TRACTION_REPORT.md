@@ -3,11 +3,11 @@
 **OSPSD Team 2, Calendar vertical**  
 **Prepared by Nicolas Ollivier | December 6, 2026 (Eastern)**
 
-The full December 2–6 UTC Calendar export contains **109 requests**, including **108 matching deployment smoke-test traffic**. The available product Usage snapshot shows **4 accepted agent requests across 4 conversations** and **0 approved changes with confirmed execution (0/4)** through **20:55 UTC on December 6** (3:55 p.m. Eastern). The number of explicit approval decisions is unknown. Both MS2 scenario targets remain unmeasured. [Retained evidence and windows](evidence/launch-week/README.md)
+During the December 2–6 UTC launch window, the Usage page recorded **4 accepted agent requests across 4 conversations** and **0 approved changes with confirmed execution (0/4)**. A capture taken after the window closed verified the totals. The Calendar export contains **109 requests**, including **108 matching deployment smoke-test traffic**. The number of explicit approval decisions is unknown. Both MS2 scenario targets remain unmeasured. [Retained evidence and windows](evidence/launch-week/README.md)
 
 ## Recorded product usage
 
-The signed-in Usage page showed 4 accepted agent requests and 0 approved changes with successful execution. Its 14-day view showed four conversation starts, all during December 2–6. The app records each new conversation and its first accepted request with the same timestamp, so those four starts account for all four requests in the view. [Hosted Usage page](https://ospsd-team-2-5ogi.onrender.com/usage) · [Request and session recording](https://github.com/Airbus-A330/OSPSD-Team-2/blob/280503199cb5eba65ef66e03f27af58026508469/agent_service/store.py#L118-L155)
+The signed-in Usage page showed 4 accepted agent requests and 0 approved changes with successful execution at **02:41 UTC on December 7** (9:41 p.m. Eastern on December 6). Its November 24–December 7 view contained four conversation starts, all on December 3 or 6, with none on December 7 through capture. The app records each new conversation and its first accepted request with the same timestamp, so those four starts account for all four requests in the view. The post-close counts match the earlier snapshot. [Hosted Usage page](https://ospsd-team-2-5ogi.onrender.com/usage) · [Request and session recording](https://github.com/Airbus-A330/OSPSD-Team-2/blob/280503199cb5eba65ef66e03f27af58026508469/agent_service/store.py#L118-L155)
 
 | UTC date | Conversations started |
 | --- | ---: |
@@ -15,10 +15,10 @@ The signed-in Usage page showed 4 accepted agent requests and 0 approved changes
 | December 3 | 1 |
 | December 4 | 0 |
 | December 5 | 0 |
-| December 6 through 20:55 UTC | 3 |
+| December 6 | 3 |
 | **Total observed** | **4** |
 
-The Usage page counts timestamped agent activity across the deployment. Its approved-change count requires both explicit approval and successful execution. The page provides no count of approval decisions alone and no breakdown of external pilots, team activity, or demos. The aggregates also leave returning users, scenario attempts, abandonment, timing, and guardrail outcomes unknown. The prior snapshot predates the close of the launch window. A bounded product export remains unavailable. [Sanitized Usage snapshot](evidence/launch-week/product-usage-snapshot.json) · [Usage metric definitions](https://github.com/Airbus-A330/OSPSD-Team-2/blob/v0.3.0/docs/evidence/extra-credit/usage-statistics.md)
+The Usage page counts timestamped agent activity across the deployment. Its approved-change count requires both explicit approval and successful execution. The page provides no count of approval decisions alone and no breakdown of external pilots, team activity, or demos. The aggregates also leave returning users, scenario attempts, abandonment, timing, and guardrail outcomes unknown. [Sanitized post-close Usage snapshot](evidence/launch-week/product-usage-post-close.json) · [Usage metric definitions](https://github.com/Airbus-A330/OSPSD-Team-2/blob/v0.3.0/docs/evidence/extra-credit/usage-statistics.md)
 
 ## Launch outcomes against the MS2 brief
 
@@ -57,7 +57,7 @@ The 60 successful responses and 48 not-found responses fall into 12 nine-request
 | The tester reached a correct proposal, and chat submission still reloaded the page and kept the previous input. | The redesign preserves workspace navigation around Assistant and exposes exact review details. The in-place submission, pending feedback, and cleared input requested in [issue #120](https://github.com/Airbus-A330/OSPSD-Team-2/issues/120) remain open. Proposed disposition is **planned**. Verify that a first request and follow-up reach a reviewable proposal without losing context. |
 | Existing aggregates show activity and the Calendar smoke test verifies a service path. | Before another launch, export scenario attempts, terminal outcomes, approval decisions, and repeat-session counts for the reporting window. Validate the export with an approved test run and distinguish team activity, demos, and outside pilots. |
 
-## Evidence needed to score the full launch window
+## Evidence needed to score the MS2 targets
 
 - Use the complete December 2–6 UTC window and timestamped production run, session, approval, and provider outcome records. Count each initiated S1 run once and the first S2 check of a given run per user session. Deduplicate clarifications and repeat clicks. Include failures, refusals, cancellations, and abandonment in the denominators. Exclude labeled demos and controlled tests and count uncertain effects separately.
 - Report attempts, unique users, and timed completions for each scenario. For S1, check all three provider records and the five-minute limit. For S2, check the summary against durable outcomes and available provider evidence within 30 seconds.

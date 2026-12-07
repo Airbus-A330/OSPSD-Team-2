@@ -13,7 +13,7 @@
 | 2:18–2:43 | Nick | Show the [unit economics](HW3_MS3_UNIT_ECONOMICS.md) comparison. “The team recorded zero charges as of December 2. At 25 monthly active leads, our always-on example comes to about 86 cents per lead each month. Running both services continuously is the biggest cost at that volume. Three dollars per lead is a price to test.” |
 | 2:43–3:00 | Nick | “A tester had to leave the app to find the Trello list ID. We’d let leads pick it by name and watch a new lead complete a kickoff and return to check it.” |
 
-Use the dated [Usage snapshot](evidence/launch-week/product-usage-snapshot.json) for launch figures. The live Usage page includes activity in its rolling window and may reflect the demo or rehearsal.
+Use the [post-close Usage snapshot](evidence/launch-week/product-usage-post-close.json) for the December 2–6 UTC figures. The live Usage page includes activity in its rolling window and may reflect the demo or rehearsal.
 
 ## Demo account and data
 

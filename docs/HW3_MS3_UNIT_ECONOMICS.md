@@ -1,6 +1,6 @@
 # Kickoff Handoff MS3 unit economics
 
-The team recorded **$0 in charges as of December 2** while using free Render web services, free Render PostgreSQL, and course model access. The retained product snapshot records four accepted agent requests through December 6 at 20:55 UTC. Launch-week model metering, hosting and database invoices, and the unique active-user denominator are unavailable. A measured launch-week cost per active user cannot be reported. [Operations cost record](OPERATIONS.md#milestone-2-cost-record) · [Traction report](HW3_MS3_TRACTION_REPORT.md)
+The team recorded **$0 in charges as of December 2** while using free Render web services, free Render PostgreSQL, and course model access. The post-close Usage capture accounts for four accepted agent requests in the full December 2–6 UTC window. Launch-week model metering, hosting and database invoices, and the unique active-user denominator are unavailable. A measured launch-week cost per active user cannot be reported. [Operations cost record](OPERATIONS.md#milestone-2-cost-record) · [Traction report](HW3_MS3_TRACTION_REPORT.md)
 
 ## Pilot costs and model estimate
 
