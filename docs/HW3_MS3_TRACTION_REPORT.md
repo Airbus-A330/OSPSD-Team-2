@@ -1,9 +1,9 @@
 # Kickoff Handoff MS3 Traction Report
 
 **OSPSD Team 2, Calendar vertical**  
-**Prepared by Nicolas Ollivier | December 6, 2026**
+**Prepared by Nicolas Ollivier | December 6, 2026 (Eastern)**
 
-Kickoff Handoff recorded **4 accepted agent requests across 4 conversations** and **0 approved changes with confirmed execution (0/4)** in the observed launch window. Both MS2 scenario targets remain unmeasured. The product usage snapshot ends at **20:55 UTC on December 6** (3:55 p.m. Eastern). The Calendar log extract ends three minutes earlier.
+The full December 2–6 UTC Calendar export contains **109 requests**, including **108 matching deployment smoke-test traffic**. The available product Usage snapshot shows **4 accepted agent requests across 4 conversations** and **0 approved changes with confirmed execution (0/4)** through **20:55 UTC on December 6** (3:55 p.m. Eastern). The number of explicit approval decisions is unknown. Both MS2 scenario targets remain unmeasured. [Retained evidence and windows](evidence/launch-week/README.md)
 
 ## Recorded product usage
 
@@ -18,7 +18,7 @@ The signed-in Usage page showed 4 accepted agent requests and 0 approved changes
 | December 6 through 20:55 UTC | 3 |
 | **Total observed** | **4** |
 
-The Usage page counts agent activity across the deployment. Its approved-change count requires both explicit approval and successful execution. The page provides no count of approval decisions alone and no breakdown of external pilots, team activity, or demos. The aggregates also leave returning users, scenario attempts, abandonment, timing, and guardrail outcomes unknown. [Usage metric definitions](https://github.com/Airbus-A330/OSPSD-Team-2/blob/v0.3.0/docs/evidence/extra-credit/usage-statistics.md)
+The Usage page counts timestamped agent activity across the deployment. Its approved-change count requires both explicit approval and successful execution. The page provides no count of approval decisions alone and no breakdown of external pilots, team activity, or demos. The aggregates also leave returning users, scenario attempts, abandonment, timing, and guardrail outcomes unknown. The prior snapshot predates the close of the launch window. A bounded product export remains unavailable. [Sanitized Usage snapshot](evidence/launch-week/product-usage-snapshot.json) · [Usage metric definitions](https://github.com/Airbus-A330/OSPSD-Team-2/blob/v0.3.0/docs/evidence/extra-credit/usage-statistics.md)
 
 ## Launch outcomes against the MS2 brief
 
@@ -37,17 +37,25 @@ On December 2, Nicolas reported finding the Dropbox agenda, Trello task, and Cal
 
 ## Calendar service telemetry
 
-From December 2 at 00:00 through December 6 at 20:52 UTC, the public request-outcomes panel returned **109 rows with 109 distinct request IDs**, all for Calendar release `692597c`. The signed-in dashboard showed the same six Calendar panels. The logs identify the operation, HTTP status, outcome, duration, release, request, and trace. They contain no kickoff, approval, or session identifiers. [Public Grafana snapshot](https://gianthamster2577.grafana.net/public-dashboards/94e9aa89613d4e1faea770e897d47f37?from=1796169600000&to=1796590320000&timezone=utc)
+For December 2 at 00:00 to December 7 at 00:00 UTC (end exclusive), the public request-outcomes panel returned **109 rows with 109 distinct request IDs**, all for Calendar release `692597c`. The signed-in dashboard showed the same six Calendar panels. The request logs report operation, HTTP status, outcome, duration, release, request, and trace. They contain no kickoff, approval, or session identifiers. [Full-window public Grafana view](https://gianthamster2577.grafana.net/public-dashboards/94e9aa89613d4e1faea770e897d47f37?from=1796169600000&to=1796601600000&timezone=utc) · [Sanitized Calendar export](evidence/launch-week/calendar-requests.csv)
 
 | UTC date | 2xx | 404 | 401 | Total |
 | --- | ---: | ---: | ---: | ---: |
 | December 2 | 10 | 8 | 0 | 18 |
 | December 3 | 20 | 16 | 0 | 36 |
 | December 4–5 | 0 | 0 | 0 | 0 |
-| December 6 through 20:52 UTC | 30 | 24 | 1 | 55 |
+| December 6 | 30 | 24 | 1 | 55 |
 | **Total observed** | **60** | **48** | **1** | **109** |
 
 The 60 successful responses and 48 not-found responses fall into 12 nine-request sequences matching the Calendar smoke test and its cleanup, including missing-resource checks. The classification comes from the sequence of operations and statuses. The remaining response was a Create HTTP 401 with an unidentified caller. These are service request counts. [Calendar smoke script](https://github.com/Airbus-A330/OSPSD-Team-2/blob/v0.3.0/scripts/smoke_calendar.py)
+
+## Product findings and next steps
+
+| Finding | Current disposition and next verification |
+| --- | --- |
+| Provider setup can interrupt the first kickoff. The tester had to find the Trello list ID outside the app. | Provider Connect navigation was fixed in [PR #114](https://github.com/Airbus-A330/OSPSD-Team-2/pull/114). The [workspace redesign](UI_WORKSPACE_REVIEW.md) gives setup its own Connections area. The board/list picker and clearer proposal destination labels remain open. Proposed disposition for [issue #120](https://github.com/Airbus-A330/OSPSD-Team-2/issues/120) is **planned**, subject to team triage. Verify with an uncoached first-time user who has never copied a list ID. |
+| The tester reached a correct proposal, and chat submission still reloaded the page and kept the previous input. | The redesign preserves workspace navigation around Assistant and exposes exact review details. The in-place submission, pending feedback, and cleared input requested in [issue #120](https://github.com/Airbus-A330/OSPSD-Team-2/issues/120) remain open. Proposed disposition is **planned**. Verify that a first request and follow-up reach a reviewable proposal without losing context. |
+| Existing aggregates show activity and the Calendar smoke test verifies a service path. | Before another launch, export scenario attempts, terminal outcomes, approval decisions, and repeat-session counts for the reporting window. Validate the export with an approved test run and distinguish team activity, demos, and outside pilots. |
 
 ## Evidence needed to score the full launch window
 
