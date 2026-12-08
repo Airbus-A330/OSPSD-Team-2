@@ -10,7 +10,10 @@
   <main><section class="card">
     <h1>Connect {{ provider_label }}</h1>
     <p>Review the requested permissions with your provider to finish connecting your account.</p>
-    <p><a href="{{ authorization_url }}">Continue to {{ provider_label }}</a></p>
+    {% if provider_label == 'Dropbox' %}
+    <p><a href="{{ authorization_url }}" target="_blank" rel="noopener noreferrer">Continue to Dropbox (opens in a new tab)</a></p>
+    <p>If creating an account leaves you on the Dropbox home page, come back to this tab, open Connections, and select Connect again with your new account.</p>
+    {% else %}<p><a href="{{ authorization_url }}">Continue to {{ provider_label }}</a></p>{% endif %}
     <a href="/#connections">Back to Connections</a>
   </section></main>
 </body>

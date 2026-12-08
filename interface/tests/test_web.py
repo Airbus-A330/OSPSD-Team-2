@@ -1,11 +1,13 @@
 """Exercise native browser forms through UI -> HTTP client -> actual Team 2 API."""
 
+from dataclasses import replace
+
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
 from interface.agent_client import HTTPAgentClient
-from interface.clients import AgentView, Decision, HTTPWorkflowClient
+from interface.clients import AgentView, ConnectionView, Decision, HTTPWorkflowClient
 from interface.tests.support import FORM, FakeAccount, FakeAgent, Inputs, controlled_api
 from interface.tests.test_clients import agent_run_payload
 from interface.web import create_app, create_environment_app
@@ -327,6 +329,19 @@ def test_signed_out_page_allows_google_button_styles(
     assert 'class="g_id_signin"' in response.text
     directives = response.headers["Content-Security-Policy"].split("; ")
     assert "style-src 'self' https://accounts.google.com/gsi/style" in directives
+
+
+def test_dropbox_registration_keeps_a_path_back_to_connections() -> None:
+    account = FakeAccount()
+    client = TestClient(create_app(account_factory=lambda: account))
+    post(client, "sign_in", credential="test")
+    account.view = replace(
+        account.view, connections=(ConnectionView("storage", "disconnected"),)
+    )
+    post(client, "account_status")
+    page = post(client, "reconnect", provider="storage")
+    assert 'target="_blank" rel="noopener noreferrer"' in page.text
+    assert 'href="/#connections"' in page.text and "new tab" in page.text
 
 
 def test_connect_offers_provider_navigation_under_same_origin_form_policy() -> None:

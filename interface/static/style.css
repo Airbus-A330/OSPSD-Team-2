@@ -172,6 +172,14 @@ th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--lin
 /* Keep Google's fallback button usable while its personalized iframe is loading.
    The SDK's own unlayered styles take precedence when available. */
 @layer google-signin-fallback {
+  /* GIS keeps a zero-size iframe beside its visible fallback button. The site's
+     CSP blocks the iframe's inline sizing, exposing the browser's default box. */
+  .g_id_signin iframe[style*="height: 0px"][style*="width: 0px"] {
+    display: block;
+    width: 0;
+    height: 0;
+    border: 0;
+  }
   .g_id_signin [role="button"] {
     width: fit-content;
     max-width: 100%;
