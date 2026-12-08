@@ -75,8 +75,9 @@ With the authenticated API configured, the adapter offers approval only for an
 API-issued authoritative proposal. It checks the exact ID, run, and digest,
 sends consent using the current session, and dispatches once. Refresh reads
 recorded status from the approval API without executing. Rejection requests
-cancellation; it does not undo completed effects. A plain chat message is not
-approval. The account panel uses the signed-in session for connection status,
+cancellation; it does not undo completed effects. The Assistant retains the latest 20 exchanges in the current browser session.
+Only the current proposal offers actions. Signing out clears the conversation.
+A plain chat message is not approval. The account panel uses the signed-in session for connection status,
 reconnect, and disconnect.
 
 The controlled demo supplies **fake** agent/account responses to exercise these

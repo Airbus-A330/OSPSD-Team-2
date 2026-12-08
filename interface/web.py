@@ -5,6 +5,7 @@ import os
 import re
 import secrets
 import time
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -73,6 +74,7 @@ class BrowserSession:
     manual_proposal: ManualProposal | None = None
     agent: AgentClient | None = None
     agent_view: AgentView | None = None
+    chat_turns: deque[tuple[str, str]] = field(default_factory=lambda: deque(maxlen=20))
     agent_pending: bool = False
     account: AccountClient | None = None
     account_view: AccountView | None = None
@@ -126,6 +128,7 @@ def create_app(
         session.draft, session.result, session.manual_proposal = None, None, None
         session.review_id = ""
         session.agent_view = None
+        session.chat_turns.clear()
         if isinstance(session.agent, HTTPAgentClient):
             session.agent.reset()
 
@@ -478,6 +481,7 @@ def create_app(
                             422, "Describe what you would like help with."
                         )
                     session.agent_view = await session.agent.submit(message)
+                    session.chat_turns.append((message, session.agent_view.message))
                 elif kind == "agent_refresh":
                     if session.agent_view is None:
                         raise HTTPException(409, "There is no agent run to refresh.")

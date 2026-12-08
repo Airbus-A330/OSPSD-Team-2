@@ -6,7 +6,7 @@
     <article class="proposal proposal-action">
       <div class="proposal-meta">
         <span class="provider-name"><span aria-hidden="true">{{ '▦' if change.provider == 'Calendar' else '☷' if change.provider == 'Issue Tracker' else '▤' }}</span> {{ 'Google Calendar' if change.provider == 'Calendar' else 'Trello' if change.provider == 'Issue Tracker' else change.provider }}</span>
-        <span class="operation-label">{{ change.operation|capitalize }}</span>
+        <span class="operation-label">Proposed {{ change.operation }}</span>
       </div>
       <h2>{{ change.after.get('title') or change.after.get('path') or change.target }}</h2>
       {% if change.after.get('start') %}<p class="muted"><time>{{ change.after.start }}</time> → <time>{{ change.after.end }}</time></p>{% endif %}
