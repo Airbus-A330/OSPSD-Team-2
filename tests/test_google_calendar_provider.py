@@ -111,7 +111,7 @@ def test_provider_translates_google_failure(
     assert "provider-only detail" not in str(caught.value)
     assert caught.value.__cause__ is None
     record = next(
-        record for record in caplog.records if record.name == "app.google_calendar"
+        record for record in caplog.records if record.name == "team2_calendar.google"
     )
     assert record.__dict__["provider_operation"] == "get"
     assert record.__dict__["provider_status"] == int(status)
@@ -147,7 +147,7 @@ def test_provider_translates_transport_failure(
     assert "provider-only detail" not in str(caught.value)
     assert caught.value.__cause__ is None
     record = next(
-        record for record in caplog.records if record.name == "app.google_calendar"
+        record for record in caplog.records if record.name == "team2_calendar.google"
     )
     assert record.__dict__["provider_operation"] == "get"
     assert "event123" not in record.getMessage()

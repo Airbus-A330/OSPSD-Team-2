@@ -278,8 +278,7 @@ event = provider.get_event(event_id)
 
 The caller owns client construction, authentication, and lifecycle. The
 constructor stores the client and calendar ID without performing I/O. Each
-operation uses provider-specific request and translation functions within this
-module, returning the domain `Event` rather than a raw Google dictionary.
+operation returns the domain `Event`. The [standalone Calendar package](../packages/team2-calendar/README.md) owns the shared CRUD calls and translation.
 Google failures are translated into the service errors from `app.errors`
 before they leave this module. A 404 becomes `NotFoundError`. A 403 becomes
 `PermissionDeniedError`, except when Google's machine-readable error reason

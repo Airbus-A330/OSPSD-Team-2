@@ -51,6 +51,18 @@ jobs:
       - name: Shared Calendar conformance (controlled Python and HTTP)
         run: make conformance
 
+      - name: Install the standalone Calendar package as a Git consumer
+        shell: bash
+        run: |
+          for version in 3.12 3.14; do
+            consumer="$RUNNER_TEMP/calendar-consumer-$version"
+            uv init --bare --python "$version" "$consumer"
+            cd "$consumer"
+            uv add "calendar-contract @ git+https://github.com/Airbus-A330/OSPSD-Calendar.git@v0.1.0" "team2-calendar @ git+file://$GITHUB_WORKSPACE@$GITHUB_SHA#subdirectory=packages/team2-calendar"
+            uv run python -c "from importlib.util import find_spec; from team2_calendar import create_calendar_service; assert all(find_spec(name) is None for name in ('fastapi', 'dropbox', 'psycopg', 'opentelemetry'))"
+            uv run --with pytest python -m pytest -q "$GITHUB_WORKSPACE/tests/integration/test_team2_calendar_package.py"
+          done
+
       - name: Interface contract and manual scenario checks
         run: make interface-test
 

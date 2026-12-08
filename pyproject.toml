@@ -5,6 +5,7 @@ description = "Backend calendar service for NYU's Open Source and Professional S
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "calendar-contract",
+    "team2-calendar",
     "cloud-storage-api",
     "cryptography==50.0.2",
     "dropbox-client-impl",
@@ -35,11 +36,15 @@ dev = [
 [tool.uv]
 package = false
 required-version = ">=0.12.17"
+# Team 3 and Team 6 express the same upstream tag using different uv source types.
+override-dependencies = [
+    "cloud-storage-api @ git+https://github.com/Dayana20/ospsd26-cloud-storage@0.3.1#subdirectory=src/cloud_storage_api",
+]
 
 [tool.uv.sources]
+team2-calendar = { path = "packages/team2-calendar", editable = true }
 storage-service = { git = "https://github.com/FaizalJnu/OSPSD-TEAM-6.git", tag = "v0.2.0" }
-calendar-contract = { git = "https://github.com/Airbus-A330/OSPSD-Calendar.git", rev = "v0.1.0-rc.1" }
-cloud-storage-api = { git = "https://github.com/Dayana20/ospsd26-cloud-storage", tag = "0.3.1", subdirectory = "src/cloud_storage_api" }
+calendar-contract = { git = "https://github.com/Airbus-A330/OSPSD-Calendar.git", rev = "v0.1.0" }
 dropbox-client-impl = { git = "https://github.com/Shreyas191/OSPSD-Team-3", tag = "v0.3.0", subdirectory = "src/dropbox_client_impl" }
 cloud-storage-client-api = { git = "https://github.com/Shreyas191/OSPSD-Team-3", tag = "v0.3.0", subdirectory = "src/cloud_storage_client_api" }
 issue-tracker-contract = { git = "https://github.com/Tyler-Arciniaga/OSPSD-Team-4.git", rev = "issue-tracker-contract-v1.1.0", subdirectory = "contract" }
