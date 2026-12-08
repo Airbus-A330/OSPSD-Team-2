@@ -235,6 +235,13 @@ def test_edit_meeting_time_preserves_the_pending_kickoff_and_requires_fresh_appr
         assert original["revision_issue_title"] == "Review launch feedback"
         invalid = post("revise_kickoff", **old, revision_start="not a time")
         assert Inputs(invalid.text).values["proposal_id"] == old["proposal_id"]
+        async_followup = browser.post(
+            "/action",
+            data={"csrf": csrf, "action": "agent_submit", "message": "Move it to 4 PM"},
+            headers={"X-Workspace-Chat": "1"},
+        )
+        assert async_followup.status_code == 409
+        assert "Use Request changes" in async_followup.text
         followup = post("agent_submit", message="Move it to 4 PM")
         assert Inputs(followup.text).values["proposal_id"] == old["proposal_id"]
         revised = post(

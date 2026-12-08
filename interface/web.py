@@ -490,6 +490,17 @@ def create_app(
                     503,
                     "The agent service is not connected yet. Use the manual scenario.",
                 )
+            if (
+                kind == "agent_submit"
+                and session.agent_view
+                and session.agent_view.can_revise_kickoff
+            ):
+                session.notice = (
+                    "Use Request changes on this proposal to edit the saved details."
+                )
+                if request.headers.get("X-Workspace-Chat") == "1":
+                    raise HTTPException(409, session.notice)
+                return RedirectResponse("/#assistant", status_code=303)
             session.agent_pending = True
             try:
                 if kind == "agent_submit":
@@ -498,11 +509,7 @@ def create_app(
                         raise HTTPException(
                             422, "Describe what you would like help with."
                         )
-                    pending = session.agent_view
-                    if pending and pending.can_revise_kickoff:
-                        session.notice = "Use Request changes on this proposal to edit the saved details."
-                    else:
-                        session.agent_view = await session.agent.submit(message)
+                    session.agent_view = await session.agent.submit(message)
                 elif kind == "agent_refresh":
                     if session.agent_view is None:
                         raise HTTPException(409, "There is no agent run to refresh.")
