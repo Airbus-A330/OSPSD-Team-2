@@ -14,12 +14,14 @@
     {% if connection.state != 'disconnected' %}<button class="secondary" name="action" value="disconnect">Disconnect</button>{% endif %}
   </form>
   {% if connection.provider == 'issue_tracker' and connection.state != 'disconnected' %}
+  {% include "trello-picker.html" %}
+  <details><summary>Enter a list ID manually</summary>
   <form method="post" action="/action">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <input type="hidden" name="provider" value="{{ connection.provider }}">
     <label for="issue-target">Trello list ID<input id="issue-target" name="target" required pattern="[A-Za-z0-9_-]+"></label>
     <button class="secondary" name="action" value="target">Save destination</button>
-  </form>
+  </form></details>
   {% endif %}
 </article>
 {% endmacro %}

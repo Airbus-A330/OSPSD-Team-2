@@ -3,7 +3,6 @@ const workspace = document.querySelector(".workspace-shell");
 if (workspace) {
   const panels = [...workspace.querySelectorAll(".workspace-panel")];
   const links = [...workspace.querySelectorAll("[data-workspace-link]")];
-  const composer = document.getElementById("message");
   function showWorkspaceView(focus = false) {
     const target = document.getElementById(window.location.hash.slice(1));
     const panel = target?.closest(".workspace-panel") ??
@@ -15,7 +14,7 @@ if (workspace) {
       else link.removeAttribute("aria-current");
     }
     if (focus) {
-      (target && target === composer ? composer : panel).focus({ preventScroll: true });
+      (target?.id === "message" ? target : panel).focus({ preventScroll: true });
     }
     if (target && target !== panel) target.scrollIntoView({ block: "start" });
     else if (target || focus) window.scrollTo({ top: 0 });
@@ -26,6 +25,7 @@ if (workspace) {
   if (starters) starters.hidden = false;
   for (const button of workspace.querySelectorAll("[data-prompt]")) {
     button.addEventListener("click", () => {
+      const composer = document.getElementById("message");
       composer.value = button.dataset.prompt;
       composer.focus();
       composer.setSelectionRange(composer.value.length, composer.value.length);
