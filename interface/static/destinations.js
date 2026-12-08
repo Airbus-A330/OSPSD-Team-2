@@ -6,12 +6,13 @@ async function destinationNames(kind, parameters = {}) {
 }
 
 function showDestinationNames(root) {
-  for (const label of root.querySelectorAll("[data-destination][data-revision]")) {
-    destinationNames(label.dataset.destination, { revision: label.dataset.revision })
+  for (const element of root.querySelectorAll("[data-destination][data-revision]")) {
+    const label = element.querySelector(".proposal-target") ?? element;
+    destinationNames(element.dataset.destination, { revision: element.dataset.revision })
       .then(([item]) => { label.textContent = item.name; })
       .catch(() => {
-        label.textContent = label.dataset.destination === "calendar" ?
-          "Calendar name unavailable" : "Trello board and list names unavailable";
+        // Keep any known name or ID that was originally rendered with this proposal.
+        label.title = "The provider could not confirm the current destination name.";
       });
   }
 }

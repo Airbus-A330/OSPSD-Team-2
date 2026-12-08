@@ -3,14 +3,14 @@
   <h1 id="review-title">{{ 'Your kickoff is ready to review.' if kickoff else 'Review exact proposed changes' }}</h1>
   <p class="muted">Review the changes before they are created in your connected accounts.</p>
   {% for change in view.proposal.changes %}
-    <article class="proposal proposal-action">
+    <article class="proposal proposal-action"{% if view.proposal.connection_set_id and change.provider in ['Calendar', 'Issue Tracker'] %} data-destination="{{ 'calendar' if change.provider == 'Calendar' else 'trello' }}" data-revision="{{ view.proposal.connection_set_id }}"{% endif %}>
       <div class="proposal-meta">
         <span class="provider-name"><span aria-hidden="true">{{ '▦' if change.provider == 'Calendar' else '☷' if change.provider == 'Issue Tracker' else '▤' }}</span> {{ 'Google Calendar' if change.provider == 'Calendar' else 'Trello' if change.provider == 'Issue Tracker' else change.provider }}</span>
         <span class="operation-label">{{ change.operation|capitalize }}</span>
       </div>
       <h2>{{ change.after.get('title') or change.after.get('path') or change.target }}</h2>
       {% if change.after.get('start') %}<p class="muted"><time>{{ change.after.start }}</time> → <time>{{ change.after.end }}</time></p>{% endif %}
-      <p class="proposal-target"{% if view.proposal.connection_set_id and change.provider in ['Calendar', 'Issue Tracker'] %} data-destination="{{ 'calendar' if change.provider == 'Calendar' else 'trello' }}" data-revision="{{ view.proposal.connection_set_id }}"{% endif %}>{{ change.target }}</p>
+      <p class="proposal-target">{{ change.target }}</p>
       <details>
         <summary>View full details</summary>
         <div class="{{ 'fields' if change.before else '' }}">

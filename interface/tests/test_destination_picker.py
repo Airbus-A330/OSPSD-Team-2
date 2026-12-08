@@ -1,5 +1,7 @@
 """Test the signed-in workspace path for destination discovery and asynchronous chat."""
 
+from dataclasses import replace
+
 import httpx
 from fastapi.testclient import TestClient
 
@@ -49,3 +51,22 @@ def test_async_composer_returns_a_rendered_reply_and_safe_failure():
         assert failure.status_code == 502
         assert "could not confirm" in failure.text
         assert "private instance details" not in failure.text
+
+
+def test_authoritative_proposal_keeps_its_existing_label_while_loading_names():
+    agent = FakeAgent()
+    assert agent.view.proposal is not None
+    agent.view = replace(
+        agent.view,
+        proposal=replace(agent.view.proposal, connection_set_id="revision-1"),
+    )
+    with TestClient(create_app(agent_factory=lambda: agent)) as client:
+        csrf = Inputs(client.get("/").text).values["csrf"]
+        response = client.post(
+            "/action", data={"action": "agent_submit", "message": "test", "csrf": csrf}
+        )
+        assert 'data-destination="calendar" data-revision="revision-1"' in response.text
+        assert (
+            '<p class="proposal-target">Team calendar / event-123</p>' in response.text
+        )
+        assert "View full details" in response.text
