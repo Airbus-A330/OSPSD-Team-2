@@ -780,7 +780,7 @@ hosted kickoff endpoint retains its existing write guard.
 
 ## Protected Delivery authentication
 
-When enabled, `POST /auth/ci/session` exchanges a GitHub Actions OIDC bearer for a JSON object with `access_token`, `token_type` and `expires_at` (Unix seconds). The response is marked `Cache-Control: no-store`. The API returns 404 when disabled, 401 for an invalid assertion, 403 for a repeated exchange and 503 for unavailable configuration. The server binds the session to one test account and one secondary Calendar. It permits only event creation, individual reads, replacement and deletion. `DELETE /auth/ci/session` revokes the presented CI session and returns 204. See the [Delivery runbook](DELIVERY.md#unattended-ms2-calendar-smoke-on-production) for trust policy, setup, verification and rollback.
+When enabled, `POST /auth/ci/session` exchanges a GitHub Actions OIDC bearer for a JSON object with `access_token`, `token_type` and `expires_at` (Unix seconds). The response is marked `Cache-Control: no-store`. The API returns 404 when disabled, 401 for an invalid assertion, 403 for a repeated exchange and 503 for unavailable configuration. The server binds the session to one test account and one secondary Calendar. It permits only event creation, individual reads, replacement and deletion. `DELETE /auth/ci/session` revokes the presented CI session and returns 204. See the [Delivery runbook](DELIVERY.md#unattended-calendar-smoke-on-production) for trust policy, setup, verification and rollback.
 
 ### Destination discovery and display
 

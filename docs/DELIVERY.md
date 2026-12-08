@@ -1,6 +1,6 @@
 # Delivery and rollback
 
-MS2 Delivery updates the existing API and agent services by digest. See
+MS3 Delivery updates the existing API and agent services by digest. See
 [MS2 runtime settings](HW3_DEPLOYMENT.md#ms2-release-configuration).
 
 Retained HW2 evidence records an immutable
@@ -29,14 +29,14 @@ obsolete image. Retain each generated Blueprint as the image-selection record.
 
 Repository administrators must establish these protections before delivery:
 
-1. Protect `hw3-ms1-submission` and `hw3-ms2-submission`: require a teammate approval, current Build,
+1. Protect `hw3-ms3-submission`: require a teammate approval, current Build,
    Format, Tests and Infrastructure checks, and an up-to-date branch. Restrict
    direct pushes and bypasses. YAML alone cannot require reviewed merges.
 2. Create GitHub environments `production` and `disposable`, restricted to the
-   two deployment branches. Set required reviewers according to team policy. Reviewer
+   MS3 deployment branch. Set required reviewers according to team policy. Reviewer
    gates may pause delivery but require no developer deployment commands.
 3. Set `RENDER_SERVICE_ID`, `CALENDAR_BASE_URL` and protected `RENDER_API_KEY`. Use a separate authorized service and disposable test calendar for the disposable environment.
-4. For the MS2 bootstrap or explicit manual rollback, set protected `MS2_SMOKE_SESSION_TOKEN` to a fresh application session for the dedicated user with a live Calendar connection. The session and connection must survive the deploy. MS1 uses its existing `CALENDAR_API_TOKEN`. Store provider secrets only in protected runtime configuration. Check environment and credential compatibility before rolling back to a different authentication contract.
+4. For the release bootstrap or explicit manual rollback, set protected `MS2_SMOKE_SESSION_TOKEN` to a fresh application session for the dedicated user with a live Calendar connection. The session and connection must survive the deploy. Store provider secrets only in protected runtime configuration. Check environment and credential compatibility before rolling back to a different authentication contract.
 5. Use a dedicated Render automation identity limited to Team 2's deployment
    workspace/resources. Render keys inherit owner access; they are **not**
    service-scoped. Do not use a personal key with unrelated workspaces. Record
@@ -54,28 +54,20 @@ Repository administrators must establish these protections before delivery:
 
 PR jobs have no deployment environments/secrets and use `pull_request`, never
 `pull_request_target`. Delivery triggers only on deployment-branch pushes or
-authorized dispatch on either deployment branch; other refs skip all jobs. Store credentials
+authorized dispatch on the MS3 branch; other refs skip all jobs. Store credentials
 as environment secrets, never repository-wide secrets. Branch/environment
 protections also prevent unreviewed workflow changes from obtaining them.
 
-## MS2 branch and shared service
+## MS3 branch and shared service
 
-Pushes to either `hw3-ms1-submission` or `hw3-ms2-submission` use the same
-protected `production` environment and its existing Render service. Both branches
-share the `calendar-delivery` concurrency group. They are not separate live
-environments: the next successful deployment replaces the currently served image.
-Coordinate merges across both branches while collecting same-image swap evidence.
-The feature PR itself does not deploy; merging this workflow change into MS2
-triggers checks, image publication and deployment for that merge commit.
-
-Before merging, an administrator must confirm that the GitHub `production`
-environment's deployment-branch policy allows `hw3-ms2-submission` as well as MS1
-(and likewise `disposable` if dispatching there). Keep existing reviewer gates,
-secrets and service variables. This workflow change does not edit platform policy.
-A blocked environment requires that configuration change, not removing protection.
+Merge changes for release into `hw3-ms3-submission`. To release a later MS2 fix,
+open a PR from MS2 into MS3, or cherry-pick the fix onto an MS3-based PR.
+A push to MS3 triggers verification and deployment to the existing Render services.
+Limit the GitHub production environment to this exact branch. Older branches
+retain their own workflow files and can otherwise deploy an older image.
 
 The shared Dockerfile packages the API, agent, and web interface. `SERVICE_ROLE`
-selects the process from the same immutable image. MS2 Delivery deploys the
+selects the process from the same immutable image. MS3 Delivery deploys the
 agent service first and requires its `/healthz` response, then deploys the API/web
 service and requires `/readyz`, Calendar CRUD smoke, and cleanup. The successful
 release-candidate run used one digest for both Render deployment IDs; see the
@@ -86,7 +78,7 @@ or the three-provider workflow. Those require their separate evidence records.
 For a configuration-only Team 3/Team 6 storage comparison, retain the same image
 digest across the configuration change and clean each exact provider record.
 
-## Unattended MS2 Calendar smoke on production
+## Unattended Calendar smoke on production
 
 The protected Delivery job can exchange its GitHub OIDC assertion for a
 15-minute Calendar-only application session. The web login remains valid for
@@ -100,7 +92,7 @@ both sessions.
 5. **Recover or roll back.** A failure at `github_oidc` means the runner could not obtain the assertion. At `ci_session_exchange`, check the API revision and feature setting (404), trust claims (401), reused assertion (403) or identity/connection/key availability (503). At `calendar_smoke`, check the test account's connection and write access to the configured calendar. Inspect event cleanup before retrying. For a rollback to an older digest, explicitly select `MS2_SMOKE_AUTH_MODE=manual` and issue a fresh dedicated session before dispatch. To disable outstanding CI access immediately, turn off the Render feature setting and apply it.
 
 Only the deploy job may request an assertion. The API accepts GitHub's RS256
-signature for the production audience, repository ID, MS2 branch, Delivery
+signature for the production audience, repository ID, MS3 branch, Delivery
 workflow, environment and allowed trigger. The server selects the user and
 calendar. Each assertion is redeemable once across API instances. Its session
 permits create, get by ID, replace and delete on the disposable calendar.
@@ -199,7 +191,7 @@ Before restoring a digest that predates selectable storage, follow the [kickoff 
 3. Confirm the digest remains in GHCR. Check runtime configuration compatibility;
    image rollback does not restore env values. If changed, restore reviewed
    configuration separately in protected Render settings without exporting it.
-4. Actions → Delivery → Run workflow: select `hw3-ms1-submission` or `hw3-ms2-submission`, paste
+4. Actions → Delivery → Run workflow: select `hw3-ms3-submission`, paste
    the retained digest reference, select `production` (or `disposable` for the
    exercise) and approve the environment if required. Dispatch never rebuilds.
    Use the integrated workflow revision. GitHub must know the workflow on the

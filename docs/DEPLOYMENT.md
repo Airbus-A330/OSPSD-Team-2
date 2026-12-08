@@ -60,11 +60,8 @@ API response.
 Normal deployment is performed by `.github/workflows/delivery.yml`. It runs the
 required checks, builds and tests one image, publishes it, resolves the immutable
 digest, deploys that exact digest, and runs the canonical smoke/cleanup sequence.
-Automatic pushes from `hw3-ms1-submission` and `hw3-ms2-submission` target the
-same protected Render service. The latest deployment replaces the previous image;
-this does not provision separate MS1/MS2 environments. The current container starts
-only the API, not the MS2 interface or agent. Confirm environment branch permissions
-as described in [DELIVERY.md](DELIVERY.md#ms2-branch-and-shared-service).
+A push to `hw3-ms3-submission` deploys the agent and web/API services from
+the same digest. See the [release branch setup](DELIVERY.md#ms3-branch-and-shared-service).
 Manual rollback or a disposable exercise supplies an already retained digest; it
 must not rebuild the artifact.
 
