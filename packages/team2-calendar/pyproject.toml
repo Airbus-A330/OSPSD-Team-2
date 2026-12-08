@@ -11,7 +11,7 @@ requires-python = ">=3.12"
 dependencies = [
     "calendar-contract @ git+https://github.com/Airbus-A330/OSPSD-Calendar.git@v0.1.0-rc.1",
     # Google API Core 2.36 made OpenTelemetry a required runtime dependency.
-    "google-api-core>=2.35,<2.36",
+    "google-api-core>=2,<2.36",
     "google-api-python-client>=2.201,<3",
     "google-auth>=2,<3",
 ]
