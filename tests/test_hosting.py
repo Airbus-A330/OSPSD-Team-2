@@ -468,3 +468,13 @@ def test_web_role_serves_ui_and_api_on_one_origin(monkeypatch, tmp_path):
         assert client.get("/usage/summary").status_code == 401
         assert client.post("/action", data={"action": "sign_in"}).status_code == 403
         assert client.get("/", headers={"Host": "other.example"}).status_code == 400
+        client.cookies.clear()
+        for path, title in (
+            ("/static/privacy.html", "Privacy Policy"),
+            ("/static/terms.html", "Terms of Service"),
+        ):
+            assert f'<a href="{path}">{title}</a>' in home.text
+            policy = client.get(path, follow_redirects=False)
+            assert policy.status_code == 200
+            assert policy.headers["content-type"].startswith("text/html")
+            assert f"<h1>{title}</h1>" in policy.text

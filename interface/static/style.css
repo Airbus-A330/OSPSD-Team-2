@@ -39,6 +39,8 @@ nav { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .screen-lead { font-size: 1.08rem; margin-bottom: 22px; }
 .app-footer, footer { text-align: center; color: var(--muted); padding: 22px var(--gutter); }
 .app-footer { border-top: 1px solid var(--line); display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
+.policy-page { max-width: 76ch; }
+.policy-page h2 { margin-top: 1.5em; }
 .app-footer a, .quiet-link { color: var(--muted); }
 .skip-link { position: absolute; z-index: 2; left: 8px; top: 8px; padding: 10px; background: white; transform: translateY(-160%); }
 .skip-link:focus { transform: none; }
