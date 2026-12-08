@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Connect {{ provider_label }}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main><section class="card">
+    <h1>Connect {{ provider_label }}</h1>
+    <p>Review the requested permissions with your provider to finish connecting your account.</p>
+    <p><a href="{{ authorization_url }}">Continue to {{ provider_label }}</a></p>
+    <a href="/#connections">Back to Connections</a>
+  </section></main>
+</body>
+</html>

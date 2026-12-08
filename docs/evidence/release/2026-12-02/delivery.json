@@ -1,0 +1,17 @@
+{
+  "workflow_sha": "2265f9de57b40047acf0568b2424a5abc750a270",
+  "run_id": "47034869801",
+  "run_attempt": "1",
+  "outcome": "successful",
+  "smoke": "passed",
+  "cleanup": "confirmed",
+  "stage": "calendar_smoke",
+  "image": "ghcr.io/airbus-a330/ospsd-team-2@sha256:55c9fcbfac95fee26132aa61e1f36e8d23c9a7c2aa37a695a89e7814ea65dac0",
+  "request_image": "ghcr.io/airbus-a330/ospsd-team-2@sha256:55c9fcbfac95fee26132aa61e1f36e8d23c9a7c2aa37a695a89e7814ea65dac0",
+  "reconciliation_required": false,
+  "initial_deploy_http_status": 400,
+  "platform": "live",
+  "deploy_id": "dep-dc8eul49v7es73901teg",
+  "deployment_tracking": "identified",
+  "deploy_status": "live"
+}

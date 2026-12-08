@@ -1,0 +1,195 @@
+<!doctype html>
+{% from 'provider-card.html' import provider_card %}
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kickoff Handoff</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script defer src="/static/progress.js"></script>
+  <script defer src="/static/account.js"></script>
+  <script defer src="/static/workspace.js"></script>
+  {% if google_client_id and session.account and not signed_in %}<script defer src="https://accounts.google.com/gsi/client"></script>{% endif %}
+</head>
+<body class="{{ 'workspace-page' if workspace else 'landing-page' }}"{% if restore_after_redirect %} data-restore-session{% endif %}>
+<a class="skip-link" href="#main-content">Skip to content</a>
+<header class="app-header">
+  <a href="/" class="brand">{% if not signed_in %}<span class="brand-mark" aria-hidden="true"><span class="calendar-mark">✓</span></span>{% endif %} Kickoff Handoff</a>
+  {% if signed_in %}<a class="account-link" href="#account"><span aria-hidden="true">◉</span> Account</a>{% else %}<span class="muted">Team 2</span>{% endif %}
+</header>
+<main id="main-content" tabindex="-1">
+  {% if demo %}<aside class="notice">Controlled demo: all records, agent responses, and account states are synthetic. Nothing reaches real providers.</aside>{% endif %}
+  {% if session.notice %}<p role="status" class="notice">{{ session.notice }}</p>{% endif %}
+  {% if not signed_in and session.account %}
+  <section class="landing" aria-labelledby="welcome">
+    <div class="landing-intro">
+      <p class="eyebrow">Your project coordination agent</p>
+      <h1 id="welcome">From project idea to team action.</h1>
+      <p class="landing-description">One conversation to organize your meetings, project documents, and team tasks.</p>
+      {% if session.account_view and session.account_view.label == 'Session expired' %}<p role="status" class="notice">Your session expired. Sign in again to return to your workspace.</p>{% endif %}
+      {% if google_client_id %}
+        <div id="g_id_onload" data-client_id="{{ google_client_id }}" data-callback="handleGoogleCredential" data-auto_prompt="false"></div>
+        <div class="g_id_signin" data-type="standard" data-size="large" data-theme="outline" data-shape="rectangular" data-text="signin_with" data-width="248"></div>
+        <p id="google-sign-in-help" role="status">If the Google button does not appear, allow Google sign-in for this site and reload.</p>
+        <form id="google-sign-in" method="post" action="/action"><input type="hidden" name="csrf" value="{{ session.csrf }}"><input type="hidden" name="action" value="sign_in"><input id="google-credential" type="hidden" name="credential"></form>
+      {% else %}
+        <p role="status" class="notice">Google sign-in is not configured for this interface. Ask the operator to configure the web client ID for this origin.</p>
+      {% endif %}
+      <p class="control-note"><span aria-hidden="true">✓</span> You're always in control of what gets created.</p>
+      {% if hosted and not demo %}<a class="quiet-link" href="/">Refresh session</a>{% endif %}
+    </div>
+    <ul class="landing-services">
+      <li><span aria-hidden="true" class="calendar-mark">··</span><h2>Schedule</h2><p>Organize meetings</p></li>
+      <li><span aria-hidden="true" class="document-mark">≡</span><h2>Prepare</h2><p>Create shared plans</p></li>
+      <li><span aria-hidden="true" class="service-mark">☷</span><h2>Coordinate</h2><p>Track next steps</p></li>
+    </ul>
+  </section>
+  {% endif %}
+  {% if workspace %}
+  {% if not session.account %}<p class="notice">Local preview. Use the configured test environment.</p>{% endif %}
+  <div class="workspace-shell" data-default-view="{{ 'connections' if signed_in and not ready_for_kickoff and not session.agent_view and not session.draft and not session.result else 'assistant' }}">
+    <aside class="workspace-sidebar">
+      <nav aria-label="Workspace">
+        <a class="new-kickoff" href="{{ '#message' if session.agent else '#manual' }}"><span aria-hidden="true">+</span> Plan a kickoff</a>
+        <a href="#assistant" data-workspace-link><span aria-hidden="true">◌</span> Assistant</a>
+        <a href="#manual" data-workspace-link><span aria-hidden="true">☷</span> Manual kickoff</a>
+        <a href="#connections" data-workspace-link><span aria-hidden="true">◇</span> Connections</a>
+        <a href="/usage"><span aria-hidden="true">▥</span> Usage</a>
+        {% if session.account %}<a href="#account" data-workspace-link><span aria-hidden="true">⚙</span> Account settings</a>{% endif %}
+      </nav>
+      {% if signed_in %}<div class="readiness" aria-label="Kickoff setup">
+      <p>Connected services</p>
+      <strong>{{ 'Connections ready for kickoff' if ready_for_kickoff else 'Check kickoff connections' }}</strong>
+      <ul>{% for provider, ready in readiness.items() %}<li><span aria-hidden="true" class="{{ 'service-ready' if ready else '' }}">{{ '✓' if ready else '○' }}</span> {{ provider }} <span class="sr-only">{{ 'ready' if ready else 'needs setup' }}</span></li>{% endfor %}</ul>
+      </div>{% endif %}
+    </aside>
+    <div class="workspace-content">
+  <div id="waiting" class="notice" role="status" aria-live="polite" hidden><h3>Executing</h3><p id="waiting-message"></p><ul>{% for label in step_labels.values() %}<li>{{ label }} — awaiting backend confirmation</li>{% endfor %}</ul><p>Keep this page open while the service responds.</p></div>
+  <div class="workspace-sections">
+  <section id="assistant" class="card workspace-panel" tabindex="-1">
+    {% if not session.agent_view %}<h1>What are we planning?</h1><p class="muted screen-lead">Describe your goal and review the proposed next steps.</p>{% endif %}
+    {% if not session.agent %}<p>Natural-language help is not connected yet. Use <a href="#manual">Manual kickoff</a>.</p>
+    {% else %}
+      {% if not session.agent_view %}
+        <div class="starter-options" hidden>
+          <button type="button" data-prompt="Help me organize our next project kickoff."><strong>▦ Plan a project kickoff</strong><span>Prepare an event, shared document, and team task.</span></button>
+          <button type="button" data-prompt="Check the status of a previous kickoff: "><strong>☷ Review a previous kickoff</strong><span>Check what was completed and what needs attention.</span></button>
+        </div>
+      {% endif %}
+      {% if session.agent_view %}{% set view = session.agent_view %}
+        <div class="run-status" role="status"><strong>{{ view.state|capitalize }}</strong><p>{{ view.message }}</p></div>
+        {% if view.result %}{% set result = view.result %}{% include 'result.html' %}{% endif %}
+        {% if view.proposal and view.state == 'awaiting approval' %}
+          {% include 'proposal.html' %}
+        {% endif %}
+        <form method="post" action="/action"><input type="hidden" name="csrf" value="{{ session.csrf }}"><button class="secondary" name="action" value="agent_refresh">Refresh run status</button></form>
+      {% endif %}
+      <form class="composer" method="post" action="/action" data-progress="Retrieving context from the agent service.">
+        <input type="hidden" name="csrf" value="{{ session.csrf }}">
+        <label for="message" class="sr-only">Your request</label>
+        <textarea id="message" name="message" required rows="2" placeholder="Help me organize our next project kickoff…"></textarea>
+        <button name="action" value="agent_submit" aria-label="Send request">↑</button>
+      </form>
+      <p class="composer-note muted">Nothing is created without your approval.</p>
+    {% endif %}
+  </section>
+  <section id="manual" class="card workspace-panel" tabindex="-1">
+    <h1>Manual kickoff</h1>
+    {% if session.executing %}
+      <h3 role="status">Waiting for the service</h3><p>Check the result after the current request finishes.</p><a href="/#manual">Check for the result</a>
+    {% elif session.result %}
+      {% set result = session.result %}{% include 'result.html' %}
+      <details open><summary>Your submitted request</summary><dl>{% for name, value in session.values.items() %}<dt>{{ name.replace('_', ' ') }}</dt><dd><pre>{{ value }}</pre></dd>{% endfor %}</dl></details>
+      <p>Keep this page or print it for your records. Results are temporary and expire after 30 minutes of inactivity or a client restart.</p>
+      {% if session.manual_proposal %}<form method="post" action="/action"><input type="hidden" name="csrf" value="{{ session.csrf }}"><button class="secondary" name="action" value="manual_refresh">Refresh recorded outcome</button></form>{% endif %}
+      <form method="post" action="/action"><input type="hidden" name="csrf" value="{{ session.csrf }}"><button class="secondary" name="action" value="new">Start a different kickoff</button></form>
+    {% elif session.draft %}
+      <h3>Awaiting approval · Review your exact changes</h3>
+      <p>These three actions will run in order. Existing work is not rolled back if a later step fails.</p>
+      <ol class="review">
+        <li><h4>Save document · {{ session.manual_proposal.storage_destination if session.manual_proposal and session.manual_proposal.storage_destination else 'Cloud Storage' }}</h4><p>Destination: <strong>{{ session.draft.document_path }}</strong></p><pre>{{ session.draft.document_content }}</pre></li>
+        <li><h4>Create follow-up issue · Issue Tracker</h4><p>{{ session.draft.issue_title }}</p></li>
+        <li><h4>Schedule event · Calendar</h4><dl><dt>Title</dt><dd>{{ session.draft.event.title }}</dd><dt>Start</dt><dd>{{ session.draft.event.start }}</dd><dt>End</dt><dd>{{ session.draft.event.end }}</dd></dl></li>
+      </ol>
+      <p class="muted">Targets are your connected document storage, issue list, and calendar. The current API does not report destination names.</p>
+      {% if session.manual_proposal %}<details><summary>Approval details</summary><p>Proposal ID <code>{{ session.manual_proposal.id }}</code></p><p>Digest <code>{{ session.manual_proposal.digest }}</code></p></details>{% else %}<p class="muted">Local preview confirmation.</p>{% endif %}
+      <form method="post" action="/action" data-progress="Executing — waiting for the service to confirm all step outcomes.">
+        <input type="hidden" name="csrf" value="{{ session.csrf }}"><input type="hidden" name="review_id" value="{{ session.review_id }}">
+        <div class="buttons"><button name="action" value="execute">Confirm and create all three</button><button class="secondary" name="action" value="reject">Reject and edit</button></div>
+      </form>
+    {% else %}
+      <p class="badge">Preparing</p><p>Enter the details below. You will review everything before anything is created.</p>
+      {% if session.errors %}<div role="alert" class="error"><h3>Check these fields</h3><ul>{% for error in session.errors %}<li>{{ error }}</li>{% endfor %}</ul></div>{% endif %}
+      <form method="post" action="/action">
+        <input type="hidden" name="csrf" value="{{ session.csrf }}">
+        <div class="fields">{% for name, label, placeholder in fields %}<label for="{{ name }}">{{ label }}<input id="{{ name }}" name="{{ name }}" value="{{ session.values.get(name, '') }}" placeholder="{{ placeholder }}" required {% if name in ['start', 'end'] %}aria-describedby="time-help"{% endif %}></label>{% endfor %}</div>
+        <p id="time-help" class="muted">Include your UTC offset in each time, for example 2030-01-15T10:00:00-05:00. Use a new document path for a new kickoff; keep the same path when investigating an incomplete run.</p>
+        <label for="document_content">Document text<textarea id="document_content" name="document_content" rows="6" required placeholder="Agenda, project goals, and decisions to make">{{ session.values.get('document_content', '') }}</textarea></label>
+        <button name="action" value="review">Review changes</button>
+      </form>
+    {% endif %}
+  </section>
+  <section id="connections" class="workspace-panel" tabindex="-1">
+    <h1>Set up your workspace.</h1>
+    <p class="muted screen-lead">Connect your services to start coordinating your projects.</p>
+    {% if signed_in %}
+      {% set ready_count = readiness.values()|select|list|length %}
+      <div class="connection-progress"><p><strong>{{ ready_count }} of {{ readiness|length }} services ready</strong><span>{{ (100 * ready_count / (readiness|length))|round|int }}%</span></p>
+      <progress aria-label="Kickoff connection readiness" value="{{ ready_count }}" max="{{ readiness|length }}"></progress></div>
+    {% endif %}
+    {% if not session.account %}<p>Sign-in and connection management are not integrated yet. Connection status is unknown; a successful page load does not confirm provider access.</p><button disabled>Sign-in pending</button><ul><li>Calendar — status unavailable</li><li>Cloud Storage — status unavailable</li><li>Issue Tracker — status unavailable</li></ul>
+    {% else %}
+      {% if signed_in %}{% for connection in session.account_view.connections if connection.provider|lower == 'calendar' %}{{ provider_card(connection, session.csrf) }}{% endfor %}{% endif %}
+      <div class="connection-card storage-card">
+      <h2><span aria-hidden="true" class="provider-icon">▤</span> Document storage</h2>
+      <p class="muted">Save plans and project documents to your selected provider.</p>
+      {% if session.account_view and session.account_view.signed_in and session.account_view.storage_implementation %}
+        <form method="post" action="/action">
+          <input type="hidden" name="csrf" value="{{ session.csrf }}">
+          <fieldset class="storage-options">
+            <legend class="sr-only">Document storage for kickoff</legend>
+            <label><input type="radio" name="implementation" value="dropbox" {% if session.account_view.storage_implementation == 'dropbox' %}checked{% endif %}> Dropbox</label>
+            <label><input type="radio" name="implementation" value="team6" {% if session.account_view.storage_implementation == 'team6' %}checked{% endif %}> Team 6 cloud storage{% if session.account_view.team6_bucket %} · {{ session.account_view.team6_bucket }}{% endif %}</label>
+            {% if session.account_view.storage_implementation == 'team6' and not session.account_view.team6_bucket %}
+              <p role="status"><strong>Bucket setup required.</strong> Select <a href="#google-cloud-storage">Connect Google Cloud</a> below before starting a kickoff.</p>
+            {% endif %}
+            <button class="full-button" name="action" value="select_storage">Save storage choice</button>
+          </fieldset>
+        </form>
+        <article id="google-cloud-storage" class="provider-settings">
+          {% if session.team6_notice %}<p role="status" class="notice">{{ session.team6_notice }}</p>{% endif %}
+          <h3>Google Cloud Storage · {{ 'connected' if session.account_view.team6_bucket else 'disconnected' }}</h3>
+          <form method="post" action="/action">
+            <input type="hidden" name="csrf" value="{{ session.csrf }}">
+            <label for="gcs-bucket">Your Google Cloud bucket name</label>
+            <input id="gcs-bucket" name="bucket" placeholder="my-project-kickoff" value="{{ session.account_view.team6_bucket or '' }}" required minlength="3" maxlength="222">
+            <button class="secondary" name="action" value="connect_team6">{{ 'Reconnect Google Cloud' if session.account_view.team6_bucket else 'Connect Google Cloud' }}</button>
+            {% if session.account_view.team6_bucket %}
+              <button class="secondary" name="action" value="disconnect_team6" formnovalidate>Disconnect Google Cloud</button>
+            {% endif %}
+          </form>
+          <p class="muted">Use a bucket where your Google account can read and create files. After Google consent, select Refresh account status.</p>
+        </article>
+      {% endif %}
+      {% if signed_in %}{% for connection in session.account_view.connections if connection.provider == 'storage' %}{{ provider_card(connection, session.csrf, true) }}{% endfor %}{% endif %}
+      </div>
+      {% if signed_in %}{% for connection in session.account_view.connections if connection.provider|lower != 'calendar' and connection.provider != 'storage' %}{{ provider_card(connection, session.csrf) }}{% endfor %}{% endif %}
+      <div class="connection-actions">
+        <form method="post" action="/action"><input type="hidden" name="csrf" value="{{ session.csrf }}"><button class="secondary" name="action" value="account_status">Refresh account status</button></form>
+        <a class="secondary-link" href="#assistant">Continue to workspace</a>
+      </div>
+    {% endif %}
+  </section>
+  {% if session.account %}<section id="account" class="card workspace-panel" tabindex="-1"><h1>Account settings</h1>
+    <p>{{ session.account_view.label if session.account_view else 'Status unavailable' }} · {{ 'Signed in' if signed_in else 'Signed out' }}</p>
+    {% if signed_in %}<form method="post" action="/action"><input type="hidden" name="csrf" value="{{ session.csrf }}"><button class="secondary" name="action" value="logout">Sign out</button></form>{% endif %}
+  </section>{% endif %}
+  </div>
+  </div>
+  {% endif %}
+</main>
+<footer class="app-footer">
+  <a href="https://github.com/Airbus-A330/OSPSD-Team-2/blob/hw3-ms2-submission/docs/INTERFACE.md#hosted-sign-in">Getting started</a>
+  <span aria-hidden="true">·</span>
+  <a href="https://github.com/Airbus-A330/OSPSD-Team-2">About the project</a>
+</footer>
+</body></html>
