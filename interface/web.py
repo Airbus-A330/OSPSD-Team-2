@@ -31,6 +31,7 @@ from interface.clients import (
     Decision,
     ExecutionView,
     HTTPWorkflowClient,
+    Proposal,
     STEP_LABELS,
     WorkflowClient,
     uncertain_result,
@@ -51,8 +52,28 @@ AGENT_ACTIONS = {
     "agent_refresh",
     "approve",
     "reject_proposal",
+    "revise_kickoff",
     "change",
 }
+
+
+def _edited_fields(form: dict[str, str], proposal: Proposal) -> dict[str, str]:
+    """Read only submitted fields and preserve unchanged document line endings."""
+    names = [name for name, _, _ in FIELDS] + ["document_content"]
+    changes = {
+        name: form["revision_" + name] for name in names if "revision_" + name in form
+    }
+    submitted = changes.get("document_content")
+    if submitted is not None:
+        original = next(
+            change.after["content"]
+            for change in proposal.changes
+            if "content" in change.after
+        )
+        # Browsers normalize every submitted textarea line break to CRLF.
+        if submitted == re.sub(r"\r\n|\r|\n", "\r\n", original):
+            del changes["document_content"]
+    return changes
 
 
 @dataclass
@@ -477,7 +498,11 @@ def create_app(
                         raise HTTPException(
                             422, "Describe what you would like help with."
                         )
-                    session.agent_view = await session.agent.submit(message)
+                    pending = session.agent_view
+                    if pending and pending.can_revise_kickoff:
+                        session.notice = "Use Request changes on this proposal to edit the saved details."
+                    else:
+                        session.agent_view = await session.agent.submit(message)
                 elif kind == "agent_refresh":
                     if session.agent_view is None:
                         raise HTTPException(409, "There is no agent run to refresh.")
@@ -503,6 +528,24 @@ def create_app(
                             409,
                             "The proposal changed. Review the latest version before deciding.",
                         )
+                    if kind == "revise_kickoff":
+                        if not view.can_revise_kickoff or not isinstance(
+                            session.agent, HTTPAgentClient
+                        ):
+                            raise HTTPException(409, "This proposal cannot be edited.")
+                        changes = _edited_fields(form, proposal)
+                        try:
+                            session.agent_view = await session.agent.revise_kickoff(
+                                view.run_id,
+                                proposal.proposal_id,
+                                proposal.digest,
+                                changes,
+                            )
+                        except httpx.HTTPStatusError as error:
+                            if error.response.status_code != 422:
+                                raise
+                            session.notice = "Check the meeting times, file path, document text, and card title, then review again."
+                        return RedirectResponse("/#assistant", status_code=303)
                     decision: Decision = (
                         "reject"
                         if kind == "reject_proposal"

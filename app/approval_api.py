@@ -12,7 +12,7 @@ from typing import Literal, Protocol
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, HTTPException, Request
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictStr, ValidationError
 
 from app.approvals import (
     ApprovalRejected,
@@ -77,6 +77,17 @@ class ApprovalRequest(BaseModel):
     digest: StrictStr = Field(pattern=r"^[0-9a-f]{64}$")
 
 
+class KickoffRevision(ApprovalRequest):
+    """Fields to replace on an exact, pending kickoff. Omitted fields retain their values."""
+
+    title: StrictStr | None = None
+    start: StrictStr | None = None
+    end: StrictStr | None = None
+    document_path: StrictStr | None = None
+    document_content: StrictStr | None = None
+    issue_title: StrictStr | None = None
+
+
 class ManualProposalRequest(BaseModel):
     """A deterministic kickoff tied to the owner's current connection revision."""
 
@@ -133,7 +144,13 @@ def create_approval_app(
                 409, "Approval unavailable or no longer valid"
             ) from None
 
-    def register(user: str, run_id: str, action: ExactAction) -> dict[str, JsonValue]:
+    def register(
+        user: str,
+        run_id: str,
+        action: ExactAction,
+        *,
+        replaces: tuple[str, str] | None = None,
+    ) -> dict[str, JsonValue]:
         authorize(user, action)
         now = clock()
         try:
@@ -149,6 +166,7 @@ def create_approval_app(
                 now=now,
                 expires=now + 900,
                 storage_destination=destination,
+                replaces=replaces,
             )
         except PermissionError:
             raise HTTPException(403, "Storage destination changed") from None
@@ -190,10 +208,53 @@ def create_approval_app(
             raise HTTPException(404, "Manual proposal unavailable")
         store.cancel(user, run_id)
 
+    @app.post("/proposals/{proposal_id}/revisions", status_code=201)
+    def revise_kickoff(
+        proposal_id: str, body: KickoffRevision, user: str = Depends(owner)
+    ) -> dict[str, JsonValue]:
+        action = checked_action(user, proposal_id)
+        if (action.tool, action.method, action.target) != (
+            "project_kickoff",
+            "POST",
+            "/workflows/project-kickoff",
+        ):
+            raise HTTPException(409, "Only kickoff proposals can be edited")
+        record = store.inspect(user, proposal_id)
+        run_id = record["run_id"]
+        event = action.changes.get("event")
+        if (
+            not isinstance(run_id, str)
+            or run_id.startswith("manual-")
+            or not isinstance(event, dict)
+        ):
+            raise HTTPException(409, "An assistant kickoff is required")
+        fields = body.model_dump(exclude_unset=True, exclude={"digest"})
+        event_changes = {
+            key: fields.pop(key) for key in ("title", "start", "end") if key in fields
+        }
+        try:
+            kickoff = ProjectKickoffRequest.model_validate(
+                {**action.changes, **fields, "event": {**event, **event_changes}}
+            )
+        except ValidationError:
+            raise HTTPException(
+                422, "The revision contains invalid kickoff details"
+            ) from None
+        revision = action.model_copy(
+            update={"changes": kickoff.model_dump(mode="json")}
+        )
+        return register(user, run_id, revision, replaces=(proposal_id, body.digest))
+
     @app.get("/proposals/{proposal_id}")
-    def inspect(proposal_id: str, user: str = Depends(owner)) -> dict[str, JsonValue]:
+    def inspect(
+        proposal_id: str, user: str = Depends(owner), current: bool = False
+    ) -> dict[str, JsonValue]:
         checked_action(user, proposal_id)
         record = store.inspect(user, proposal_id)
+        if current and record["state"] == "superseded":
+            run_id = record["run_id"]
+            assert isinstance(run_id, str)
+            record = store.latest_for_run(user, run_id)
         expires = record.get("expires")
         if (
             record["state"] in ("pending", "approved")

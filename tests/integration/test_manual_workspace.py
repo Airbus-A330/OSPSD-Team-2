@@ -5,9 +5,15 @@ from fastapi.testclient import TestClient
 
 from app.storage import StorageWriteUncertainError
 from interface.account_client import HTTPAccountClient
+from interface.agent_client import session_agent_client
 from interface.manual_client import HTTPManualKickoffClient
 from interface.tests.support import Inputs
-from interface.tests.test_cli import API_URL, decisions as decisions, stack as stack
+from interface.tests.test_cli import (
+    AGENT_URL,
+    API_URL,
+    decisions as decisions,
+    stack as stack,
+)
 from interface.web import create_app
 from tests.test_project_kickoff_workflow import ControlledStorage
 
@@ -30,7 +36,7 @@ def workspace(stack) -> TestClient:
             HTTPManualKickoffClient(
                 API_URL, account.session_token, account.connection_set, transport
             ),
-            None,
+            session_agent_client(AGENT_URL, API_URL, account, transport=transport),
             account,
         )
 
@@ -207,3 +213,122 @@ def test_manual_uncertain_storage_result_stops_later_steps(stack, monkeypatch):
         assert "Outcome uncertain; do not replay" in result.text
         assert result.text.count("Not attempted") == 2
     assert not {"issue_tracker", "calendar"}.intersection(stack.provider_calls)
+
+
+def test_edit_meeting_time_preserves_the_pending_kickoff_and_requires_fresh_approval(
+    stack,
+):
+    with workspace(stack) as browser:
+        browser.cookies.set("team2_session", stack.tokens["a"])
+        csrf = Inputs(browser.get("/").text).values["csrf"]
+
+        def post(action, **data):
+            return browser.post(
+                "/action", data={"csrf": csrf, "action": action, **data}
+            )
+
+        draft = post("agent_submit", message="Plan a kickoff")
+        original = Inputs(draft.text).values
+        old = {key: original[key] for key in ("proposal_id", "digest")}
+        assert "Request changes" in draft.text
+        assert original["revision_start"] == "2030-01-07T15:00:00Z"
+        assert original["revision_issue_title"] == "Review launch feedback"
+        invalid = post("revise_kickoff", **old, revision_start="not a time")
+        assert Inputs(invalid.text).values["proposal_id"] == old["proposal_id"]
+        followup = post("agent_submit", message="Move it to 4 PM")
+        assert Inputs(followup.text).values["proposal_id"] == old["proposal_id"]
+        revised = post(
+            "revise_kickoff",
+            **old,
+            revision_start="2030-01-07T16:00:00Z",
+            revision_end="2030-01-07T17:00:00Z",
+            revision_document_content="Agenda\r\nReview launch feedback",
+        )
+        assert revised.status_code == 200
+        fields = Inputs(revised.text).values
+        assert fields["digest"] != old["digest"]
+        assert fields["proposal_id"] != old["proposal_id"]
+        refreshed = post("agent_refresh")
+        assert Inputs(refreshed.text).values["proposal_id"] == fields["proposal_id"]
+        assert Inputs(refreshed.text).values["revision_start"] == "2030-01-07T16:00:00Z"
+        with httpx.Client(
+            base_url=API_URL,
+            transport=stack.transport(),
+            headers={"Authorization": f"Bearer {stack.tokens['a']}"},
+        ) as api:
+            path = "/approved/proposals/"
+            before = api.get(path + old["proposal_id"]).json()
+            after = api.get(path + fields["proposal_id"]).json()
+            assert before["state"] == "superseded"
+            assert (
+                api.post(
+                    path + old["proposal_id"] + "/revisions",
+                    json={"digest": old["digest"], "issue_title": "Stale edit"},
+                ).status_code
+                == 409
+            )
+            assert (
+                api.post(
+                    path + fields["proposal_id"] + "/revisions",
+                    headers={"Authorization": f"Bearer {stack.tokens['b']}"},
+                    json={"digest": fields["digest"], "title": "Other account"},
+                ).status_code
+                == 404
+            )
+            expected = before["action"]
+            expected["changes"]["event"].update(
+                start="2030-01-07T16:00:00Z", end="2030-01-07T17:00:00Z"
+            )
+            assert after["action"] == expected
+            assert after["state"] == "pending"
+            assert (
+                api.post(
+                    path + old["proposal_id"] + "/approve",
+                    json={"digest": old["digest"]},
+                ).status_code
+                == 409
+            )
+            assert (
+                api.post(path + fields["proposal_id"] + "/execute").status_code == 409
+            )
+        assert stack.provider_calls == []
+        assert post("approve", **old).status_code == 409
+        assert (
+            post(
+                "approve", proposal_id=fields["proposal_id"], digest=fields["digest"]
+            ).status_code
+            == 200
+        )
+        assert stack.provider_calls == ["storage", "issue_tracker", "calendar"]
+
+
+def test_edit_document_and_card_retains_original_meeting_times(stack):
+    with workspace(stack) as browser:
+        browser.cookies.set("team2_session", stack.tokens["a"])
+        csrf = Inputs(browser.get("/").text).values["csrf"]
+        proposal = browser.post(
+            "/action",
+            data={"csrf": csrf, "action": "agent_submit", "message": "Plan a kickoff"},
+        )
+        original = Inputs(proposal.text).values
+        response = browser.post(
+            "/action",
+            data={
+                "csrf": csrf,
+                "action": "revise_kickoff",
+                "proposal_id": original["proposal_id"],
+                "digest": original["digest"],
+                "revision_title": "New meeting name",
+                "revision_document_path": "/updated/agenda.md",
+                "revision_document_content": "Updated agenda\nSecond item",
+                "revision_issue_title": "Assign the first task",
+            },
+        )
+        fields = Inputs(response.text).values
+        assert fields["revision_title"] == "New meeting name"
+        assert fields["revision_document_path"] == "/updated/agenda.md"
+        assert fields["revision_issue_title"] == "Assign the first task"
+        assert "Updated agenda\nSecond item" in response.text
+        assert fields["revision_start"] == original["revision_start"]
+        assert fields["revision_end"] == original["revision_end"]
+    assert stack.provider_calls == []

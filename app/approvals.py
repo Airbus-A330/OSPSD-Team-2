@@ -130,6 +130,7 @@ class ApprovalStore:
         now: float,
         expires: float,
         storage_destination: str | None = None,
+        replaces: tuple[str, str] | None = None,
     ) -> str:
         """Store an unapproved snapshot, superseding unclaimed proposals for a run."""
         self._validate_time(now)
@@ -144,6 +145,15 @@ class ApprovalStore:
                 (owner, run_id),
             ).fetchone():
                 raise ApprovalRejected("Run cancelled")
+            if (
+                replaces is not None
+                and not db.execute(
+                    "SELECT 1 FROM exact_approvals WHERE id=$1 AND digest=$2 "
+                    "AND owner=$3 AND run_id=$4 AND state='pending' AND expires>$5",
+                    (*replaces, owner, run_id, now),
+                ).fetchone()
+            ):
+                raise ApprovalRejected("The pending proposal changed or expired")
             previous = db.execute(
                 "SELECT state FROM exact_approvals WHERE owner = $1 AND run_id = $2",
                 (owner, run_id),

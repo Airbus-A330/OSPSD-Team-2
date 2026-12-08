@@ -32,6 +32,30 @@
         {% if 'reject' in view.available_decisions %}<button class="secondary reject-button" name="action" value="reject_proposal">Reject proposal</button>{% endif %}
       </div>
     </form>
+    {% if view.can_revise_kickoff %}
+        <details>
+          <summary class="secondary-link">Request changes</summary>
+          <form method="post" action="/action">
+            <input type="hidden" name="csrf" value="{{ session.csrf }}">
+            <input type="hidden" name="proposal_id" value="{{ view.proposal.proposal_id }}">
+            <input type="hidden" name="digest" value="{{ view.proposal.digest }}">
+            {% for change in view.proposal.changes %}
+              {% if change.provider == 'Calendar' %}
+                <label>Meeting title<input name="revision_title" value="{{ change.after.title }}" required></label>
+                <label>Meeting start (with UTC offset)<input name="revision_start" value="{{ change.after.start }}" required></label>
+                <label>Meeting end (with UTC offset)<input name="revision_end" value="{{ change.after.end }}" required></label>
+              {% elif change.provider == 'Issue Tracker' %}
+                <label>Trello card title<input name="revision_issue_title" value="{{ change.after.title }}" required></label>
+              {% else %}
+                <label>Document path<input name="revision_document_path" value="{{ change.after.path }}" required></label>
+                <label>Document text<textarea name="revision_document_content" required>
+{{ change.after.content }}</textarea></label>
+              {% endif %}
+            {% endfor %}
+            <button class="secondary" name="action" value="revise_kickoff">Review revised proposal</button>
+          </form>
+        </details>
+    {% endif %}
   {% else %}
     <p class="notice">Approval execution is not connected yet. You can review this exact proposal, but no write can be approved from this interface.</p>
   {% endif %}

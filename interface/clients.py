@@ -214,6 +214,7 @@ class AgentView:
     proposal: Proposal | None = None
     result: ExecutionView | None = None
     available_decisions: tuple[Decision, ...] = ()
+    can_revise_kickoff: bool = False
 
 
 class AgentClient(Protocol):
