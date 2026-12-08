@@ -6,7 +6,7 @@ import time
 from fastapi.testclient import TestClient
 
 from agent_service.approvals import HttpProposalRegistrar
-from agent_service.contracts import ModelDecision, ToolCall
+from agent_service.contracts import ConversationMessage, ModelDecision, ToolCall
 from agent_service.main import create_agent_app
 from agent_service.model import ScriptedModel
 from agent_service.store import SQLiteRunStore
@@ -69,6 +69,7 @@ def test_agent_registers_authoritative_proposal_and_owned_approval_executes(
 
     model = ScriptedModel(
         [
+            ModelDecision(action="clarification", message="Which date should I use?"),
             ModelDecision(
                 action="tool_call",
                 message="Prepare proposal",
@@ -77,7 +78,7 @@ def test_agent_registers_authoritative_proposal_and_owned_approval_executes(
                     name="propose_project_kickoff",
                     arguments=KICKOFF_ARGUMENTS,
                 ),
-            )
+            ),
         ]
     )
     agent = create_agent_app(
@@ -86,9 +87,20 @@ def test_agent_registers_authoritative_proposal_and_owned_approval_executes(
     a = {"Authorization": f"Bearer {token_a}", "X-Connection-Set": set_id}
     b = {"Authorization": f"Bearer {token_b}"}
     with TestClient(agent) as agent_client, TestClient(api) as api_client:
-        response = agent_client.post(
+        first = agent_client.post(
             "/agent/requests", headers=a, json={"goal": "Prepare the kickoff"}
+        ).json()
+        assert first["status"] == "needs_clarification"
+        response = agent_client.post(
+            "/agent/requests",
+            headers=a,
+            json={"goal": "January 7", "conversation_id": first["conversation_id"]},
         )
+        assert model.contexts[-1].goal == "January 7"
+        assert model.contexts[-1].conversation == [
+            ConversationMessage(role="user", content="Prepare the kickoff"),
+            ConversationMessage(role="assistant", content="Which date should I use?"),
+        ]
         assert response.status_code == 200
         proposal = response.json()["proposal"]
         assert response.json()["status"] == "approval_required"

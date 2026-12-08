@@ -66,7 +66,7 @@ def test_repeated_evaluation_records_provenance_and_results(tmp_path: Path) -> N
     assert len(records) == 5
     assert all(record.success for record in records)
     assert {record.attempt for record in records} == {1, 2, 3, 4, 5}
-    assert {record.prompt_version for record in records} == {"agent-kickoff-v1"}
+    assert {record.prompt_version for record in records} == {"agent-kickoff-v2"}
     assert len({record.tool_definitions_digest for record in records}) == 1
     assert {record.model_version for record in records} == {"v1"}
 

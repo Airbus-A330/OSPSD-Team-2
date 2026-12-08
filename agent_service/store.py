@@ -13,7 +13,12 @@ import sqlite3
 import time
 from typing import Protocol
 
-from agent_service.contracts import StoredRun
+from agent_service.contracts import (
+    AgentRequest,
+    ConversationMessage,
+    StoredRun,
+    MAX_CONVERSATION_MESSAGES,
+)
 
 
 class RunStore(Protocol):
@@ -42,8 +47,8 @@ class RunStore(Protocol):
         conversation_id: str,
         *,
         existing: bool,
-    ) -> bool:
-        """Atomically create an owned run and claim or check its conversation."""
+    ) -> AgentRequest | None:
+        """Store an owned run and return the request with its clarification context."""
 
     def owns_run(self, run_id: str, owner: str) -> bool:
         """Return whether the owner can access this run."""
@@ -125,8 +130,8 @@ class SQLiteRunStore:
         conversation_id: str,
         *,
         existing: bool,
-    ) -> bool:
-        """Create an owned run only if its conversation belongs to the owner."""
+    ) -> AgentRequest | None:
+        """Store an owned run and carry forward the latest clarification, if any."""
         with transaction(self._database_path, lock=Lock.RUN) as connection:
             row = connection.execute(
                 "SELECT owner FROM agent_conversations WHERE conversation_id = $1",
@@ -135,9 +140,13 @@ class SQLiteRunStore:
             now = self._clock()
             if existing:
                 if row is None or row[0] != owner:
-                    return False
+                    return None
+                if not run.request.conversation:
+                    history = self._clarification(connection, owner, conversation_id)
+                    request = run.request.model_copy(update={"conversation": history})
+                    run = run.model_copy(update={"request": request})
             elif row is not None:
-                return False
+                return None
             else:
                 connection.execute(
                     "INSERT INTO agent_conversations (conversation_id, owner, created_at) "
@@ -153,7 +162,38 @@ class SQLiteRunStore:
                 "VALUES ($1, $2, $3)",
                 (run_id, owner, now),
             )
-        return True
+        return run.request
+
+    @staticmethod
+    def _clarification(
+        connection: Connection, owner: str, conversation_id: str
+    ) -> list[ConversationMessage]:
+        """Recover a completed question from the owner's stored run, including legacy rows."""
+        conversation_key = (
+            "json_extract(r.payload, '$.result.conversation_id')"
+            if isinstance(connection, sqlite3.Connection)
+            else "(r.payload::json -> 'result' ->> 'conversation_id')"
+        )
+        row = connection.execute(
+            "SELECT r.payload, r.cancelled FROM agent_run_owners o "
+            "JOIN agent_runs r ON r.run_id = o.run_id "
+            f"WHERE o.owner = $1 AND r.finished = 1 AND {conversation_key} = $2 "
+            "ORDER BY o.created_at DESC NULLS LAST, o.run_id DESC LIMIT 1",
+            (owner, conversation_id),
+        ).fetchone()
+        if not row or row[1]:
+            return []
+        prior = StoredRun.model_validate_json(row[0])
+        if prior.result is None or prior.result.status != "needs_clarification":
+            return []
+        history = [
+            *prior.request.conversation,
+            ConversationMessage(role="user", content=prior.request.goal),
+            ConversationMessage(role="assistant", content=prior.result.message),
+        ]
+        if len(history) > MAX_CONVERSATION_MESSAGES:
+            return [history[0], *history[-(MAX_CONVERSATION_MESSAGES - 1) :]]
+        return history
 
     def conversation_starts(self, since: float) -> list[float]:
         """Return creation times of owned conversations started at or after ``since``."""

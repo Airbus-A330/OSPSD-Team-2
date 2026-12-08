@@ -603,6 +603,10 @@ Content-Type: application/json
 Conversation context contains at most 20 user/assistant messages of at most
 4,000 characters each. Unknown fields are rejected. The request contains no
 acting-user field; Level 4 identity must come from verified credentials.
+After a clarification, send the answer as `goal` with the returned
+`conversation_id`. When the supplied conversation is empty, the service
+restores the owner's original goal and recent clarification turns from storage.
+A nonempty caller-supplied transcript remains explicit context.
 
 HTTP 200 returns a durable run identifier, status, user-visible message,
 model/prompt versions, exact proposal when applicable, sanitized trace, and

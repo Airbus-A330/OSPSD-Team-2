@@ -12,6 +12,9 @@ from pydantic import (
 )
 
 
+MAX_CONVERSATION_MESSAGES = 20
+
+
 class ConversationMessage(BaseModel):
     """One bounded user-visible conversation message."""
 
@@ -30,7 +33,9 @@ class AgentRequest(BaseModel):
     conversation_id: StrictStr | None = Field(
         default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$"
     )
-    conversation: list[ConversationMessage] = Field(default_factory=list, max_length=20)
+    conversation: list[ConversationMessage] = Field(
+        default_factory=list, max_length=MAX_CONVERSATION_MESSAGES
+    )
 
 
 class ToolDefinition(BaseModel):
