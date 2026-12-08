@@ -2,7 +2,7 @@ name: Delivery
 
 on:
   push:
-    branches: [hw3-ms1-submission, hw3-ms2-submission]
+    branches: [hw3-ms3-submission]
   workflow_dispatch:
     inputs:
       image:
@@ -27,16 +27,16 @@ concurrency:
 
 jobs:
   build-check:
-    if: github.ref == 'refs/heads/hw3-ms1-submission' || github.ref == 'refs/heads/hw3-ms2-submission'
+    if: github.ref == 'refs/heads/hw3-ms3-submission'
     uses: ./.github/workflows/build.yml
   format-check:
-    if: github.ref == 'refs/heads/hw3-ms1-submission' || github.ref == 'refs/heads/hw3-ms2-submission'
+    if: github.ref == 'refs/heads/hw3-ms3-submission'
     uses: ./.github/workflows/format.yml
   tests-check:
-    if: github.ref == 'refs/heads/hw3-ms1-submission' || github.ref == 'refs/heads/hw3-ms2-submission'
+    if: github.ref == 'refs/heads/hw3-ms3-submission'
     uses: ./.github/workflows/tests.yml
   infra-check:
-    if: github.ref == 'refs/heads/hw3-ms1-submission' || github.ref == 'refs/heads/hw3-ms2-submission'
+    if: github.ref == 'refs/heads/hw3-ms3-submission'
     uses: ./.github/workflows/infrastructure.yml
 
   artifact:
@@ -125,8 +125,8 @@ jobs:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           RENDER_SERVICE_ID: ${{ vars.RENDER_SERVICE_ID }}
           CALENDAR_BASE_URL: ${{ vars.CALENDAR_BASE_URL }}
-          SMOKE_AUTH_MODE: ${{ github.ref_name == 'hw3-ms2-submission' && vars.MS2_SMOKE_AUTH_MODE || 'manual' }}
-          CALENDAR_API_TOKEN: ${{ (github.ref_name != 'hw3-ms2-submission' || vars.MS2_SMOKE_AUTH_MODE != 'oidc') && secrets[github.ref_name == 'hw3-ms2-submission' && 'MS2_SMOKE_SESSION_TOKEN' || 'CALENDAR_API_TOKEN'] || '' }}
+          SMOKE_AUTH_MODE: ${{ vars.MS2_SMOKE_AUTH_MODE || 'manual' }}
+          CALENDAR_API_TOKEN: ${{ vars.MS2_SMOKE_AUTH_MODE != 'oidc' && secrets.MS2_SMOKE_SESSION_TOKEN || '' }}
         run: uv run --locked python -m scripts.deploy_render --image "$IMAGE"
       - name: Retain evidence even when delivery fails
         if: always()
