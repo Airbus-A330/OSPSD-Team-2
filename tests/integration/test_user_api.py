@@ -165,6 +165,18 @@ def test_expired_issue_connection_status_is_private_and_actionable(tmp_path):
         )
         assert response.json()["providers"]["issue_tracker"]["needs_reconnect"] is True
         assert "secret" not in response.text
+        store.connect(
+            owner, "issue_tracker", ProviderConnection("", "", None, b"secret")
+        )
+        fresh = client.get(
+            "/connections", headers={"Authorization": f"Bearer {token_a}"}
+        ).json()["providers"]["issue_tracker"]
+        assert fresh["needs_destination"] and not fresh["needs_reconnect"]
+        store.change_target(owner, "issue_tracker", "list-a")
+        saved = client.get(
+            "/connections", headers={"Authorization": f"Bearer {token_a}"}
+        ).json()["providers"]["issue_tracker"]
+        assert saved["account_id"] == "list-a" and not saved["needs_destination"]
         other = client.get(
             "/connections", headers={"Authorization": f"Bearer {token_b}"}
         )

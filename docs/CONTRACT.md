@@ -707,6 +707,11 @@ choice returns 400. Existing accounts default to Dropbox. Switching preserves
 both providers' grants and rotates the owner's connection-set ID, so proposals
 approved for a previous destination cannot execute against the new one.
 
+For an owned Trello connection, `GET /connections` includes `needs_destination`.
+A valid grant without a selected list reports `status: needs_attention`,
+`needs_destination: true` and `needs_reconnect: false`. The existing
+`account_id` field carries the saved Trello list ID once selected.
+
 `GET /connections?storage_options=true` adds a `storage_options` object with
 `selected` and `team6_bucket` (a display name or null). The existing
 `providers.storage` status and OAuth routes describe the Dropbox connection.

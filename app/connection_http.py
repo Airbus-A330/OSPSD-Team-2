@@ -21,7 +21,7 @@ from app.provider_oauth import OAuthError, ProviderOAuth
 from app.provider_connections import (
     ProviderConnection,
     ProviderConnectionStore,
-    connection_needs_attention,
+    connection_requires_reconnect,
 )
 
 router = APIRouter(prefix="/connections")
@@ -323,19 +323,29 @@ def connection_status(
     result: dict[str, object] = {}
     for provider in ("calendar", "storage", "issue_tracker"):
         connection = store.get(owner, provider)
-        result[provider] = (
-            None
-            if connection is None
-            else {
-                "account_id": connection.account_id,
-                "scopes": connection.scopes,
-                "expires_at": connection.expires_at,
-                "status": "needs_attention"
-                if connection_needs_attention(provider, connection)
-                else "connected",
-                "needs_reconnect": connection_needs_attention(provider, connection),
-            }
+        if connection is None:
+            result[provider] = None
+            continue
+        reconnect = connection_requires_reconnect(provider, connection)
+        needs_destination = (
+            provider == "issue_tracker"
+            and not connection.account_id.strip()
+            and not reconnect
         )
+        result[provider] = {
+            "account_id": connection.account_id,
+            "scopes": connection.scopes,
+            "expires_at": connection.expires_at,
+            "status": "needs_attention"
+            if reconnect or needs_destination
+            else "connected",
+            "needs_reconnect": reconnect,
+            **(
+                {"needs_destination": needs_destination}
+                if provider == "issue_tracker"
+                else {}
+            ),
+        }
     response: dict[str, object] = {
         "connection_set_id": store.connection_set(owner),
         "providers": result,

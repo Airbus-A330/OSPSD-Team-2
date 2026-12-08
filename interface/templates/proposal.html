@@ -9,7 +9,7 @@
         <span class="operation-label">{{ change.operation|capitalize }}</span>
       </div>
       <h2>{{ change.after.get('title') or change.after.get('path') or change.target }}</h2>
-      {% if change.after.get('start') %}<p class="muted"><time>{{ change.after.start }}</time> → <time>{{ change.after.end }}</time></p>{% endif %}
+      {% if change.after.get('start') %}<p class="muted"><time datetime="{{ change.after.start }}">{{ change.after.start|event_time }}</time> → <time datetime="{{ change.after.end }}">{{ change.after.end|event_time }}</time></p>{% endif %}
       <p class="proposal-target">{{ change.target }}</p>
       <details>
         <summary>View full details</summary>
@@ -20,6 +20,7 @@
       </details>
     </article>
   {% endfor %}
+  {% if kickoff %}<p>The document, Trello card, and calendar event are approved together. They run in that order.</p>{% endif %}
   <p class="control-note review-note">✓ This proposal is awaiting your decision.</p>
   {% if view.available_decisions %}
     <form class="review-decisions" method="post" action="/action" data-progress="Sending your decision; waiting for backend confirmation.">
