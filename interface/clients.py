@@ -241,6 +241,7 @@ class ConnectionView:
     ]
     message: str = ""
     target: str = ""
+    target_revision: str = ""
 
 
 @dataclass(frozen=True)

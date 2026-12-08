@@ -163,6 +163,9 @@ class HTTPAccountClient:
                         "connected",
                         f"{label} is connected.",
                         item.account_id if provider == "issue_tracker" else "",
+                        payload.connection_set_id
+                        if provider == "issue_tracker"
+                        else "",
                     )
                 )
         options = payload.storage_options

@@ -42,7 +42,7 @@ def test_account_shows_the_missing_or_saved_trello_destination() -> None:
         if not target:
             assert "Choose a list" in trello.message
         else:
-            assert trello.target == target
+            assert trello.target == target and trello.target_revision == "rev"
 
 
 def test_proposal_shows_readable_offset_and_grouped_approval() -> None:
