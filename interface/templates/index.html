@@ -75,6 +75,14 @@
           <button type="button" data-prompt="Check the status of a previous kickoff: "><strong>☷ Review a previous kickoff</strong><span>Check what was completed and what needs attention.</span></button>
         </div>
       {% endif %}
+      {% if session.chat_turns %}
+        <section class="chat-history" aria-label="Conversation history">
+          {% for question, reply in session.chat_turns %}
+            <p><strong>You</strong><br>{{ question }}</p>
+            {% if not loop.last or not session.agent_view or reply != session.agent_view.message %}<p><strong>Assistant</strong><br>{{ reply }}</p>{% endif %}
+          {% endfor %}
+        </section>
+      {% endif %}
       {% if session.agent_view %}{% set view = session.agent_view %}
         <div class="run-status" role="status"><strong>{{ view.state|capitalize }}</strong><p>{{ view.message }}</p></div>
         {% if view.result %}{% set result = view.result %}{% include 'result.html' %}{% endif %}
