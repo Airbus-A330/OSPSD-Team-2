@@ -47,8 +47,11 @@ def assertion(signing_key, monkeypatch):
             exp=now + 300,
             repository=ci.REPOSITORY,
             repository_id="1370672737",
-            ref=ci.REF,
-            workflow_ref=f"{ci.REPOSITORY}/.github/workflows/delivery.yml@{ci.REF}",
+            ref="refs/heads/hw3-ms3-submission",
+            workflow_ref=(
+                f"{ci.REPOSITORY}/.github/workflows/delivery.yml"
+                "@refs/heads/hw3-ms3-submission"
+            ),
             event_name="push",
             environment="production",
             jti="one-assertion",
@@ -70,6 +73,7 @@ def assertion(signing_key, monkeypatch):
         {"aud": "other"},
         {"repository_id": "123"},
         {"repository": "someone/fork"},
+        {"ref": "refs/heads/hw3-ms2-submission"},
         {"ref": "refs/heads/other"},
         {"workflow_ref": "untrusted workflow"},
         {"event_name": "pull_request"},

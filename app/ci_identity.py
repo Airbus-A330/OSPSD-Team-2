@@ -1,4 +1,4 @@
-"""Restricted Calendar sessions issued to the production MS2 Delivery workflow."""
+"""Restricted Calendar sessions issued to the production MS3 Delivery workflow."""
 
 import base64
 from dataclasses import dataclass
@@ -18,7 +18,7 @@ from app.provider_connections import ProviderConnectionStore
 ISSUER = "https://token.actions.githubusercontent.com"
 AUDIENCE = "ospsd-team-2:ms2:delivery:production"
 REPOSITORY = "Airbus-A330/OSPSD-Team-2"
-REF = "refs/heads/hw3-ms2-submission"
+REF = "refs/heads/hw3-ms3-submission"
 router = APIRouter(prefix="/auth/ci")
 
 
