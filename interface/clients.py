@@ -238,8 +238,12 @@ class ConnectionView:
     """Provider status reported by the account service, without credentials."""
 
     provider: str
-    state: Literal["connected", "disconnected", "attention", "unavailable"]
+    state: Literal[
+        "connected", "disconnected", "attention", "unavailable", "needs_destination"
+    ]
     message: str = ""
+    target: str = ""
+    target_revision: str = ""
 
 
 @dataclass(frozen=True)

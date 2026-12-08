@@ -42,6 +42,8 @@ class _ProviderStatus(BaseModel):
 
     status: StrictStr
     needs_reconnect: bool
+    needs_destination: bool = False
+    account_id: StrictStr = ""
 
 
 class _StorageOptions(BaseModel):
@@ -143,6 +145,18 @@ class HTTPAccountClient:
                 connections.append(
                     ConnectionView(provider, "disconnected", f"Connect {label}.")
                 )
+            elif (
+                provider == "issue_tracker"
+                and item.needs_destination
+                and not item.needs_reconnect
+            ):
+                connections.append(
+                    ConnectionView(
+                        provider,
+                        "needs_destination",
+                        "Trello is connected. Choose a list for new cards.",
+                    )
+                )
             elif item.needs_reconnect or item.status != "connected":
                 connections.append(
                     ConnectionView(
@@ -153,7 +167,15 @@ class HTTPAccountClient:
                 )
             else:
                 connections.append(
-                    ConnectionView(provider, "connected", f"{label} is connected.")
+                    ConnectionView(
+                        provider,
+                        "connected",
+                        f"{label} is connected.",
+                        item.account_id if provider == "issue_tracker" else "",
+                        payload.connection_set_id
+                        if provider == "issue_tracker"
+                        else "",
+                    )
                 )
         options = payload.storage_options
         return AccountView(

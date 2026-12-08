@@ -33,8 +33,19 @@ class ProviderConnection:
 
 
 def connection_needs_attention(provider: str, connection: ProviderConnection) -> bool:
-    """Identify connections that cannot be used without a new authorization."""
-    if connection.status != "connected" or not connection.account_id.strip():
+    """Return whether the workflow is missing credentials or a destination."""
+    return not connection.account_id.strip() or connection_requires_reconnect(
+        provider, connection
+    )
+
+
+def connection_requires_reconnect(
+    provider: str, connection: ProviderConnection
+) -> bool:
+    """A new Trello grant can be valid before the owner selects a list."""
+    if connection.status != "connected" or (
+        provider != "issue_tracker" and not connection.account_id.strip()
+    ):
         return True
     if (
         provider == "issue_tracker"

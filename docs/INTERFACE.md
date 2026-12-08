@@ -29,6 +29,16 @@ approval of an exact proposal before any provider write. See the
    proposal without repeating a write.
 5. Open **Usage** for aggregate counts or **Account** to sign out.
 
+### Which Google account can I use?
+
+The website sign-in and Google Calendar consent are separate steps. Use your own
+Google account for Calendar. Google accepts accounts according to the Calendar
+OAuth project's Audience. Under **External / Testing**, the operator must add
+your exact address to **Test users**, including for a personal Gmail account.
+An `org_internal` error means that the client handling that request is restricted
+to its Google Workspace organization. The operator can check the Audience for
+that client. A successful website sign-in alone does not grant Calendar access.
+
 ## Local preview
 
 1. Ask the operator to start the interface, then open **http://127.0.0.1:8002**.

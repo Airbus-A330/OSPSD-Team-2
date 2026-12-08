@@ -8,6 +8,7 @@ import time
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import parse_qs
 
@@ -82,6 +83,18 @@ class BrowserSession:
     account_cookie_hash: str = ""
 
 
+def readable_event_time(value: str) -> str:
+    """Display the offset in the approved proposal, independent of the server timezone."""
+    try:
+        when = datetime.fromisoformat(value)
+    except ValueError:
+        return value
+    offset = when.strftime("%z")
+    if not offset:
+        return value
+    return f"{when:%B} {when.day}, {when.year} at {when.hour % 12 or 12}:{when:%M %p} (UTC{offset[:3]}:{offset[3:]})"
+
+
 def create_app(
     workflow: WorkflowClient | None = None,
     *,
@@ -122,6 +135,7 @@ def create_app(
         loader=FileSystemLoader(ROOT / "templates"),
         autoescape=select_autoescape(["html"]),
     )
+    templates.filters["event_time"] = readable_event_time
     sessions: dict[str, BrowserSession] = {}
 
     def clear_user_workspace(session: BrowserSession) -> None:
