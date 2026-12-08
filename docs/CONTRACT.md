@@ -622,6 +622,15 @@ This response is not approval and causes no write. Changing any exact change,
 method, target, or connection set requires a new approval. The authenticated
 owner approves and executes through the `/approved/proposals` API.
 
+For a pending assistant kickoff, `POST /approved/proposals/{proposal_id}/revisions`
+accepts the reviewed `digest` and any changed fields from `title`, `start`,
+`end`, `document_path`, `document_content`, and `issue_title`. It
+returns the new pending snapshot with HTTP 201. The owner, run, connected
+destinations, and all omitted fields are preserved. The previous revision
+can no longer execute. An expired or stale revision returns 409 and invalid
+kickoff details return 422. To recover the latest review after a refresh, request
+`GET /approved/proposals/{proposal_id}?current=true` with an owned proposal ID.
+
 `GET /agent/runs/{run_id}` reads persisted state without rerunning the model or
 tools. `POST /agent/runs/{run_id}/cancel` prevents the next step of a known run;
 it cannot undo a completed external action. Unknown run IDs return 404.

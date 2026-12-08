@@ -146,7 +146,7 @@ def stack(
         def to(target: TestClient, request: httpx.Request) -> httpx.Response:
             response = target.request(
                 request.method,
-                request.url.path,
+                request.url.raw_path.decode("ascii"),
                 headers=dict(request.headers),
                 content=request.content,
             )

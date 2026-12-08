@@ -9,6 +9,7 @@ from urllib.parse import quote
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictStr, ValidationError
 
+from app.approvals import ExactAction
 from app.workflows import WorkflowProgress
 from interface.account_client import HTTPAccountClient
 from interface.clients import (
@@ -135,27 +136,44 @@ class HTTPAgentClient:
             )
         if stored.result is not None and stored.result.conversation_id is not None:
             self._conversation_id = stored.result.conversation_id
-        if stored.execution is not None:
-            view = approval_execution_view(run_id, stored.execution)
+        proposal = stored.result.proposal if stored.result else None
+        record = stored.execution
+        if record is None and self.approval_url and proposal and proposal.authoritative:
+            record = await self._approval_record(
+                run_id, proposal.proposal_id, proposal.digest, latest=True
+            )
+        if record is not None:
+            view = approval_execution_view(run_id, record)
             if view is not None:
                 self._proposals.pop(run_id, None)
                 self._authoritative.discard(run_id)
                 return view
-        if (
-            stored.execution is None
-            and self.approval_url is not None
-            and stored.result is not None
-        ):
-            proposal = stored.result.proposal
-            if proposal is not None and proposal.authoritative:
-                record = await self._approval_record(
-                    run_id, proposal.proposal_id, proposal.digest
+            if (
+                stored.result
+                and proposal
+                and record.get("id") != proposal.proposal_id
+                and not stored.cancelled
+            ):
+                action = ExactAction.model_validate(record["action"])
+                if (
+                    action.tool != "project_kickoff"
+                    or action.method != proposal.method
+                    or action.target != proposal.target
+                    or action.connection_id != proposal.connection_set_id
+                    or action.digest() != record.get("digest")
+                    or not isinstance(record.get("id"), str)
+                ):
+                    raise ValueError("The revised proposal did not match this kickoff")
+                revised = proposal.model_copy(
+                    update={
+                        "proposal_id": record["id"],
+                        "digest": record["digest"],
+                        "exact_changes": action.changes,
+                    }
                 )
-                view = approval_execution_view(run_id, record)
-                if view is not None:
-                    self._proposals.pop(run_id, None)
-                    self._authoritative.discard(run_id)
-                    return view
+                return self._view(
+                    stored.result.model_copy(update={"proposal": revised})
+                )
         if stored.cancelled:
             self._proposals.pop(run_id, None)
             self._authoritative.discard(run_id)
@@ -210,20 +228,38 @@ class HTTPAgentClient:
             "Cancellation requested; completed effects are not undone. Refresh for outcomes.",
         )
 
+    async def revise_kickoff(
+        self, run_id: str, proposal_id: str, digest: str, changes: dict[str, str]
+    ) -> AgentView:
+        """Revise a pending kickoff; refresh the exact review before any decision."""
+        if run_id not in self._authoritative or self._proposals.get(run_id) != (
+            proposal_id,
+            digest,
+        ):
+            raise ValueError("Refresh the current proposal before editing")
+        await self._request(
+            "POST",
+            f"/proposals/{quote(proposal_id, safe='')}/revisions",
+            approval=True,
+            json_body={"digest": digest, **changes},
+        )
+        return await self.refresh(run_id)
+
     async def _approval_record(
-        self, run_id: str, proposal_id: str, digest: str
+        self, run_id: str, proposal_id: str, digest: str, *, latest: bool = False
     ) -> dict[str, JsonValue]:
         proposal = quote(proposal_id, safe="")
-        current = await self._request("GET", f"/proposals/{proposal}", approval=True)
+        path = f"/proposals/{proposal}" + ("?current=true" if latest else "")
+        current = await self._request("GET", path, approval=True)
         record: JsonValue = current.json()
         if not isinstance(record, dict):
             raise httpx.DecodingError(
                 "Malformed proposal status", request=current.request
             )
         if (
-            record.get("id") != proposal_id
-            or record.get("digest") != digest
-            or record.get("run_id") != run_id
+            record.get("run_id") != run_id
+            or (record.get("id") == proposal_id and record.get("digest") != digest)
+            or (not latest and record.get("id") != proposal_id)
         ):
             raise ValueError("Proposal changed; refresh before approving")
         return record
@@ -314,6 +350,11 @@ class HTTPAgentClient:
             message,
             proposal=proposal,
             available_decisions=decisions,
+            can_revise_kickoff=bool(
+                "approve" in decisions
+                and run.proposal
+                and run.proposal.tool_name == "propose_project_kickoff"
+            ),
         )
 
 
