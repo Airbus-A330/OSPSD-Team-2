@@ -605,8 +605,12 @@ Conversation context contains at most 20 user/assistant messages of at most
 acting-user field; Level 4 identity must come from verified credentials.
 After a clarification, send the answer as `goal` with the returned
 `conversation_id`. When the supplied conversation is empty, the service
-restores the owner's original goal and recent clarification turns from storage.
-A nonempty caller-supplied transcript remains explicit context.
+restores the owner's original goal and recent turns after a clarification or a
+completed text reply. A proposal or execution is never replayed from this history.
+A nonempty caller-supplied transcript remains explicit context. A short answer
+such as a year fills the corresponding detail in the pending request. The
+workspace labels a completed text response “Assistant reply”; provider outcomes
+are shown after an approved execution.
 
 HTTP 200 returns a durable run identifier, status, user-visible message,
 model/prompt versions, exact proposal when applicable, sanitized trace, and

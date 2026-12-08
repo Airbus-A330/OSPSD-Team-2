@@ -224,3 +224,34 @@ def test_repeated_clarifications_survive_restart_and_stay_in_their_conversation(
         ConversationMessage(role="assistant", content="What time?"),
     ]
     assert followups.contexts[2].conversation == []
+
+
+def test_text_reply_after_year_answer_keeps_the_pending_kickoff(tmp_path: Path) -> None:
+    goal = "Plan Year Check on December 10 at 3 PM New York time for 30 minutes. Save /year-check.md."
+    question = "Which year should I use?"
+    reply = "I have 2026. Which year should I use?"
+    model = ScriptedModel(
+        [
+            ModelDecision(action="clarification", message=question),
+            ModelDecision(action="complete", message=reply),
+            ModelDecision(
+                action="clarification", message="Which card title should I use?"
+            ),
+        ]
+    )
+    with signed_client(
+        tmp_path, build_service(tmp_path, model, ControlledApi())
+    ) as client:
+        first = client.post("/agent/requests", json={"goal": goal}).json()
+        for answer in ("2026", "Use the year I already gave you."):
+            client.post(
+                "/agent/requests",
+                json={"goal": answer, "conversation_id": first["conversation_id"]},
+            ).raise_for_status()
+
+    assert model.contexts[-1].conversation == [
+        ConversationMessage(role="user", content=goal),
+        ConversationMessage(role="assistant", content=question),
+        ConversationMessage(role="user", content="2026"),
+        ConversationMessage(role="assistant", content=reply),
+    ]

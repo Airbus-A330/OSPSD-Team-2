@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import pytest
 
-from agent_service.contracts import ModelContext
+from agent_service.contracts import ConversationMessage, ModelContext
 from agent_service.model import ModelClientError, OpenAIResponsesModel, PROMPT_VERSION
 from agent_service.tools import ToolRegistry
 from tests.agent.conftest import ControlledApi
@@ -76,6 +76,31 @@ def test_openai_adapter_sends_structured_context_and_parses_decision() -> None:
     assert payload["text"]["format"]["type"] == "json_schema"
     assert decision.action == "clarification"
     assert decision.usage.total_tokens == 30
+
+
+def test_bare_year_is_the_current_user_answer_after_the_saved_question() -> None:
+    transcript = [
+        ConversationMessage(
+            role="user",
+            content="Plan Year Check on December 10 at 3 PM New York time for 30 minutes. Save /year-check.md.",
+        ),
+        ConversationMessage(role="assistant", content="Which year should I use?"),
+    ]
+    followup = context().model_copy(update={"conversation": transcript, "goal": "2026"})
+    model = OpenAIResponsesModel(api_key="test", model="test", timeout_seconds=2)
+    body = response_body(
+        json.dumps({"action": "blocked", "message": "Test response", "tool_call": None})
+    )
+    with patch(
+        "agent_service.model.urlopen", return_value=ControlledResponse(body)
+    ) as send:
+        model.decide(followup)
+
+    messages = json.loads(send.call_args.args[0].data)["input"]
+    assert messages[-1] == {"role": "user", "content": "2026"}
+    assert json.loads(messages[0]["content"])["conversation"] == [
+        turn.model_dump() for turn in transcript
+    ]
 
 
 def test_openai_adapter_sends_a_closed_strict_schema_for_every_tool() -> None:

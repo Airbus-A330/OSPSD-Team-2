@@ -28,6 +28,7 @@ State = Literal[
     "uncertain",
     "not attempted",
     "needs clarification",
+    "assistant reply",
     "cancelled",
 ]
 Decision = Literal["approve", "reject", "change"]
