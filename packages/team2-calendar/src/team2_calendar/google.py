@@ -5,6 +5,7 @@ import logging
 import ssl
 from collections.abc import Mapping
 from contextlib import AbstractContextManager, nullcontext
+from datetime import datetime
 from typing import Any, Never
 
 from calendar_contract import CreateEvent, Event, ReplaceEvent
@@ -383,6 +384,10 @@ class GoogleCalendarService:
             return validated_operation_result(
                 "update", provider_event, event_id=event_id
             )
+
+    def list_upcoming(self, start: datetime, end: datetime) -> list[Event]:
+        """List meetings in a timezone-aware window using Meeting Prep's interface."""
+        return self.list_events_between(start.isoformat(), end.isoformat())
 
     def list_events_between(self, start: str, end: str) -> list[Event]:
         """List timed events overlapping the RFC 3339 window in start order.

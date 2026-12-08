@@ -15,15 +15,15 @@ For long-lived use, pass credentials configured to refresh by your application.
 ```python
 import os
 from contextlib import closing
+from datetime import UTC, datetime, timedelta
 
 from google.oauth2.credentials import Credentials
 from team2_calendar import create_calendar_service
 
 credentials = Credentials(token=os.environ["GOOGLE_ACCESS_TOKEN"])
 with closing(create_calendar_service(credentials)) as calendar:
-    meetings = calendar.list_events_between(
-        "2026-12-07T09:00:00-05:00", "2026-12-11T17:00:00-05:00"
-    )
+    now = datetime.now(UTC)
+    meetings = calendar.list_upcoming(now, now + timedelta(days=7))
     for meeting in meetings:
         print(meeting.start, meeting.title)
 ```
@@ -33,7 +33,7 @@ the user can access. The service implements the shared `create`, `get`,
 `replace` and `delete` methods. All operations use `calendar_contract.Event`
 and the shared `CalendarError` codes.
 
-`list_events_between(start, end)` returns timed events overlapping the window
-(event end after `start`, event start before `end`). Both inputs are RFC 3339
-strings with an explicit offset. Results include recurring instances and span
+`list_upcoming(start, end)` accepts timezone-aware datetimes and returns timed
+events overlapping the window (event end after `start`, event start before
+`end`). Call `list_events_between(start, end)` for RFC 3339 strings. Results include recurring instances and span
 all response pages in ascending start order. Date-only events are omitted.

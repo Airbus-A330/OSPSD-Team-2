@@ -1,5 +1,6 @@
 """Exercise the standalone package against the Google SDK boundary."""
 
+from datetime import datetime
 from unittest.mock import Mock, patch
 
 import pytest
@@ -56,7 +57,12 @@ def test_factory_lists_timed_meetings_across_pages_and_closes_transport() -> Non
         {"items": [timed(events[1])]},
     ]
 
-    assert service.list_events_between(START, END) == events
+    assert (
+        service.list_upcoming(
+            datetime.fromisoformat(START), datetime.fromisoformat(END)
+        )
+        == events
+    )
     params = dict(
         calendarId="team-calendar",
         timeMin=START,

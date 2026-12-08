@@ -137,9 +137,9 @@ config-only package swap remains the evidence limit.
 ## Shared contract integration
 
 `tests/integration/test_shared_conformance.py` subclasses the complete upstream
-`CalendarServiceConformance` from pinned `v0.1.0-rc.1`. It runs through both
-`CalendarServiceAdapter` and HTTP, with the actual Google adapter and cache over
-a stateful controlled Google SDK. Upstream fixtures create and delete isolated
+`CalendarServiceConformance` from pinned `v0.1.0`. The same stateful controlled
+Google SDK backs the standalone factory, the hosted `CalendarServiceAdapter`,
+and the HTTP routes. Upstream fixtures create and delete isolated
 events. Error fixtures fail at the SDK boundary, not inside application code.
 Additional regressions verify quota rejection and lost responses after a write
 has actually changed controlled state; no automatic retry is allowed.
