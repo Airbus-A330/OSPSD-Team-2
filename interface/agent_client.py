@@ -341,13 +341,10 @@ class HTTPAgentClient:
         ):
             self._authoritative.add(run.run_id)
             decisions = ("approve", "reject")
-        message = run.message
-        if run.status == "completed":
-            message += " This is an agent reply, not a new provider execution."
         return AgentView(
             run.run_id,
             _agent_state(run.status),
-            message,
+            run.message,
             proposal=proposal,
             available_decisions=decisions,
             can_revise_kickoff=bool(
@@ -523,7 +520,7 @@ def _operation(method: str) -> Literal["create", "update", "delete"]:
 
 def _agent_state(status: str) -> State:
     if status == "completed":
-        return "succeeded"
+        return "assistant reply"
     if status == "needs_clarification":
         return "needs clarification"
     if status == "approval_required":

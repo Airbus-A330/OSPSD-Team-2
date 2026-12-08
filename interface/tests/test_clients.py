@@ -337,6 +337,26 @@ def test_agent_client_uses_real_contract_and_maps_exact_proposal() -> None:
     ]
 
 
+def test_model_text_is_shown_as_a_reply_without_an_execution_success_label() -> None:
+    payload = agent_run_payload()
+    payload.update(
+        status="completed", message="Which year should I use?", proposal=None
+    )
+    client = HTTPAgentClient(
+        "https://agent.example.test",
+        "test-token",
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(200, json=payload)
+        ),
+    )
+
+    view = asyncio.run(client.submit("2026"))
+
+    assert view.state == "assistant reply"
+    assert view.message == "Which year should I use?"
+    assert view.proposal is None
+
+
 def test_agent_client_refreshes_and_rejects_exact_proposal_by_cancelling() -> None:
     calls: list[tuple[str, str]] = []
 

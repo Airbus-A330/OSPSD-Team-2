@@ -142,7 +142,9 @@ class SQLiteRunStore:
                 if row is None or row[0] != owner:
                     return None
                 if not run.request.conversation:
-                    history = self._clarification(connection, owner, conversation_id)
+                    history = self._conversation_history(
+                        connection, owner, conversation_id
+                    )
                     request = run.request.model_copy(update={"conversation": history})
                     run = run.model_copy(update={"request": request})
             elif row is not None:
@@ -165,10 +167,10 @@ class SQLiteRunStore:
         return run.request
 
     @staticmethod
-    def _clarification(
+    def _conversation_history(
         connection: Connection, owner: str, conversation_id: str
     ) -> list[ConversationMessage]:
-        """Recover a completed question from the owner's stored run, including legacy rows."""
+        """Recover recent dialogue from the owner's last conversational turn."""
         conversation_key = (
             "json_extract(r.payload, '$.result.conversation_id')"
             if isinstance(connection, sqlite3.Connection)
@@ -184,7 +186,10 @@ class SQLiteRunStore:
         if not row or row[1]:
             return []
         prior = StoredRun.model_validate_json(row[0])
-        if prior.result is None or prior.result.status != "needs_clarification":
+        if prior.result is None or prior.result.status not in {
+            "needs_clarification",
+            "completed",
+        }:
             return []
         history = [
             *prior.request.conversation,
