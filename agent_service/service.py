@@ -82,14 +82,17 @@ class AgentService:
         state = _RunState(trace=[], observations=[], usage=ModelUsage())
         if owner is None:
             self._store.save(run_id, StoredRun(request=request))
-        elif not self._store.save_owned(
-            run_id,
-            StoredRun(request=request),
-            owner,
-            conversation_id,
-            existing=request.conversation_id is not None,
-        ):
-            raise PermissionError("Conversation unavailable")
+        else:
+            accepted = self._store.save_owned(
+                run_id,
+                StoredRun(request=request),
+                owner,
+                conversation_id,
+                existing=request.conversation_id is not None,
+            )
+            if accepted is None:
+                raise PermissionError("Conversation unavailable")
+            request = accepted
         started = self._monotonic()
 
         for _ in range(self._limits.max_steps):

@@ -349,9 +349,9 @@ class CancelOnSaveStore:
         conversation_id: str,
         *,
         existing: bool,
-    ) -> bool:
+    ) -> AgentRequest | None:
         self.save(run_id, run)
-        return True
+        return run.request
 
     def owns_run(self, run_id: str, owner: str) -> bool:
         return self.run is not None

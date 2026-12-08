@@ -6,7 +6,12 @@ import time
 from fastapi.testclient import TestClient
 import pytest
 
-from agent_service.contracts import AgentRequest, ModelDecision, ToolCall
+from agent_service.contracts import (
+    AgentRequest,
+    ConversationMessage,
+    ModelDecision,
+    ToolCall,
+)
 from agent_service.main import build_agent_service, create_agent_app
 from agent_service.model import ScriptedModel
 from tests.agent.conftest import ControlledApi, build_service
@@ -180,3 +185,42 @@ def test_runs_and_conversations_are_scoped_to_authenticated_owner(
                 restarted_client.get(f"/agent/runs/{run_id}", headers=a).status_code
                 == 401
             )
+
+
+def test_repeated_clarifications_survive_restart_and_stay_in_their_conversation(
+    tmp_path: Path,
+) -> None:
+    first = ScriptedModel(
+        [ModelDecision(action="clarification", message="Which date?")]
+    )
+    with signed_client(
+        tmp_path, build_service(tmp_path, first, ControlledApi())
+    ) as client:
+        conversation = client.post(
+            "/agent/requests", json={"goal": "Plan Atlas"}
+        ).json()["conversation_id"]
+    followups = ScriptedModel(
+        [
+            ModelDecision(action="clarification", message="What time?"),
+            ModelDecision(action="complete", message="Thanks"),
+            ModelDecision(action="complete", message="Done"),
+        ]
+    )
+    with signed_client(
+        tmp_path, build_service(tmp_path, followups, ControlledApi())
+    ) as client:
+        for answer in ("December 15", "3 PM"):
+            client.post(
+                "/agent/requests",
+                json={"conversation_id": conversation, "goal": answer},
+            ).raise_for_status()
+        client.post(
+            "/agent/requests", json={"goal": "A separate project"}
+        ).raise_for_status()
+    assert followups.contexts[1].conversation == [
+        ConversationMessage(role="user", content="Plan Atlas"),
+        ConversationMessage(role="assistant", content="Which date?"),
+        ConversationMessage(role="user", content="December 15"),
+        ConversationMessage(role="assistant", content="What time?"),
+    ]
+    assert followups.contexts[2].conversation == []
