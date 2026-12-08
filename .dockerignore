@@ -5,6 +5,14 @@
 !.dockerignore
 !pyproject.toml
 !uv.lock
+!packages/
+!packages/team2-calendar/
+!packages/team2-calendar/pyproject.toml
+!packages/team2-calendar/README.md
+!packages/team2-calendar/src/
+!packages/team2-calendar/src/team2_calendar/
+!packages/team2-calendar/src/team2_calendar/*.py
+!packages/team2-calendar/src/team2_calendar/py.typed
 !app/
 !app/**/
 !app/**/*.py

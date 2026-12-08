@@ -374,7 +374,7 @@ FastAPI composition are implemented as described above.
 | `app/errors.py` | Provider-independent service exceptions defined by the Level 5 contract in `CONTRACT.md` |
 | `app/providers.py` | Provider-independent `EventProvider` protocol |
 | `app/models.py` | Public `Event` response and provider-independent request models |
-| `app/google_calendar.py` | Google authentication, client construction, event operations, translation, and concrete `GoogleCalendarProvider` |
+| `app/google_calendar.py` | Hosted Google credential setup and HTTP-only list and patch methods. Shared CRUD and event translation come from [team2-calendar](../packages/team2-calendar/README.md). |
 | `agent_service/main.py` | Separate FastAPI process and environment composition for natural-language requests |
 | `agent_service/service.py` | Framework-independent bounded model/tool loop and stopping policy |
 | `agent_service/model.py` | Stable real/scripted model interface and OpenAI Responses adapter |

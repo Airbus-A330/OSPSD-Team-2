@@ -15,6 +15,8 @@ See the [Kickoff Handoff product brief](docs/HW3_MS2_PRODUCT_BRIEF.md),
 [reader-first design](docs/DESIGN.md), and canonical
 [readiness ledger](docs/READINESS.md).
 
+The [standalone Google Calendar package](packages/team2-calendar/README.md) supports Python 3.12–3.14 and can use another app’s Google Calendar grant.
+
 ## Team Members and Operation Ownership
 
 | Team Member | Public Operation |

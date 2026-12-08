@@ -4,7 +4,7 @@ from copy import deepcopy
 from collections.abc import Iterator
 from contextlib import ExitStack
 from urllib.parse import quote
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import pytest
 from calendar_contract import (
@@ -22,6 +22,9 @@ from calendar_contract.conformance import (
 )
 from fastapi.testclient import TestClient
 from httpx import Response as HTTPResponse
+from google.oauth2.credentials import Credentials
+from team2_calendar import create_calendar_service
+
 from app.main import create_app
 from app.composition import get_event_provider
 from app.identity_http import identity
@@ -146,6 +149,9 @@ class HTTPService:
 
 
 def controlled_service(sdk: Mock, boundary: str, stack: ExitStack) -> CalendarService:
+    if boundary == "package":
+        with patch("team2_calendar.google.build", return_value=sdk):
+            return create_calendar_service(Credentials(token="controlled"))
     provider = CachedEventProvider(
         GoogleCalendarProvider(sdk, calendar_id="controlled"),
         cache=EventCache(),
@@ -159,7 +165,7 @@ def controlled_service(sdk: Mock, boundary: str, stack: ExitStack) -> CalendarSe
     return HTTPService(stack.enter_context(TestClient(application)))
 
 
-@pytest.fixture(params=["python", "http"])
+@pytest.fixture(params=["python", "http", "package"])
 def boundary(request: pytest.FixtureRequest) -> str:
     return str(request.param)
 
