@@ -21,6 +21,7 @@ from starlette.middleware.base import RequestResponseEndpoint
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.responses import Response
 
+from app.destination_names import Destination, DestinationQuery
 from app.workflows import ProjectKickoffRequest
 from interface.account_client import HTTPAccountClient
 from interface.agent_client import HTTPAgentClient, session_agent_client
@@ -278,6 +279,30 @@ def create_app(
             max_age=1800,
         )
         return response
+
+    @application.get("/workspace/destinations/{kind}")
+    async def workspace_destinations(
+        request: Request,
+        kind: DestinationQuery,
+        board: str | None = None,
+        revision: str | None = None,
+    ) -> list[Destination]:
+        """Keep provider credentials and application bearer off the browser."""
+        _, session = session_for(request)
+        if (
+            not session.account
+            or not session.account_view
+            or not session.account_view.signed_in
+        ):
+            raise HTTPException(401, "Sign in to see your destinations.")
+        try:
+            return await session.account.destinations(kind, board, revision)
+        except httpx.HTTPStatusError as exc:
+            raise HTTPException(
+                exc.response.status_code, "Destination names are unavailable."
+            ) from None
+        except (httpx.HTTPError, ValueError):
+            raise HTTPException(502, "Destination names are unavailable.") from None
 
     @application.get("/usage", response_class=HTMLResponse)
     async def usage(request: Request) -> HTMLResponse:
@@ -665,6 +690,12 @@ def create_app(
                 session.notice = "Account status is unavailable. Refresh status before changing a connection."
         else:
             raise HTTPException(400, "Unknown interface action.")
+        if (
+            kind == "agent_submit"
+            and session.notice
+            and request.headers.get("X-Workspace-Chat") == "1"
+        ):
+            raise HTTPException(502, session.notice)
         destination = (
             "/#manual"
             if kind in MANUAL_ACTIONS

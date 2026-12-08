@@ -3,7 +3,7 @@
   <h1 id="review-title">{{ 'Your kickoff is ready to review.' if kickoff else 'Review exact proposed changes' }}</h1>
   <p class="muted">Review the changes before they are created in your connected accounts.</p>
   {% for change in view.proposal.changes %}
-    <article class="proposal proposal-action">
+    <article class="proposal proposal-action"{% if view.proposal.connection_set_id and change.provider in ['Calendar', 'Issue Tracker'] %} data-destination="{{ 'calendar' if change.provider == 'Calendar' else 'trello' }}" data-revision="{{ view.proposal.connection_set_id }}"{% endif %}>
       <div class="proposal-meta">
         <span class="provider-name"><span aria-hidden="true">{{ '▦' if change.provider == 'Calendar' else '☷' if change.provider == 'Issue Tracker' else '▤' }}</span> {{ 'Google Calendar' if change.provider == 'Calendar' else 'Trello' if change.provider == 'Issue Tracker' else change.provider }}</span>
         <span class="operation-label">Proposed {{ change.operation }}</span>

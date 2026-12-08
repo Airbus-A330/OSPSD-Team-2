@@ -8,6 +8,8 @@
   <script defer src="/static/progress.js"></script>
   <script defer src="/static/account.js"></script>
   <script defer src="/static/workspace.js"></script>
+  <script defer src="/static/chat.js"></script>
+  <script defer src="/static/destinations.js"></script>
   {% if google_client_id and session.account and not signed_in %}<script defer src="https://accounts.google.com/gsi/client"></script>{% endif %}
 </head>
 <body class="{{ 'workspace-page' if workspace else 'landing-page' }}"{% if restore_after_redirect %} data-restore-session{% endif %}>
@@ -91,12 +93,13 @@
         {% endif %}
         <form method="post" action="/action"><input type="hidden" name="csrf" value="{{ session.csrf }}"><button class="secondary" name="action" value="agent_refresh">Refresh run status</button></form>
       {% endif %}
-      <form class="composer" method="post" action="/action" data-progress="Retrieving context from the agent service.">
+      <form class="composer" method="post" action="/action" data-chat-form>
         <input type="hidden" name="csrf" value="{{ session.csrf }}">
         <label for="message" class="sr-only">Your request</label>
         <textarea id="message" name="message" required rows="2" placeholder="Help me organize our next project kickoff…"></textarea>
         <button name="action" value="agent_submit" aria-label="Send request">↑</button>
       </form>
+      <p data-chat-status role="status" aria-live="polite"></p>
       <p class="composer-note muted">Nothing is created without your approval.</p>
     {% endif %}
   </section>
@@ -115,10 +118,9 @@
       <p>These three actions will run in order. Existing work is not rolled back if a later step fails.</p>
       <ol class="review">
         <li><h4>Save document · {{ session.manual_proposal.storage_destination if session.manual_proposal and session.manual_proposal.storage_destination else 'Cloud Storage' }}</h4><p>Destination: <strong>{{ session.draft.document_path }}</strong></p><pre>{{ session.draft.document_content }}</pre></li>
-        <li><h4>Create follow-up issue · Issue Tracker</h4><p>{{ session.draft.issue_title }}</p></li>
-        <li><h4>Schedule event · Calendar</h4><dl><dt>Title</dt><dd>{{ session.draft.event.title }}</dd><dt>Start</dt><dd>{{ session.draft.event.start }}</dd><dt>End</dt><dd>{{ session.draft.event.end }}</dd></dl></li>
+        <li><h4>Create follow-up issue · <span {% if session.manual_proposal %}data-destination="trello" data-revision="{{ session.manual_proposal.action.connection_id }}"{% endif %}>Trello</span></h4><p>{{ session.draft.issue_title }}</p></li>
+        <li><h4>Schedule event · <span {% if session.manual_proposal %}data-destination="calendar" data-revision="{{ session.manual_proposal.action.connection_id }}"{% endif %}>Calendar</span></h4><dl><dt>Title</dt><dd>{{ session.draft.event.title }}</dd><dt>Start</dt><dd>{{ session.draft.event.start }}</dd><dt>End</dt><dd>{{ session.draft.event.end }}</dd></dl></li>
       </ol>
-      <p class="muted">Targets are your connected document storage, issue list, and calendar. The current API does not report destination names.</p>
       {% if session.manual_proposal %}<details><summary>Approval details</summary><p>Proposal ID <code>{{ session.manual_proposal.id }}</code></p><p>Digest <code>{{ session.manual_proposal.digest }}</code></p></details>{% else %}<p class="muted">Local preview confirmation.</p>{% endif %}
       <form method="post" action="/action" data-progress="Executing — waiting for the service to confirm all step outcomes.">
         <input type="hidden" name="csrf" value="{{ session.csrf }}"><input type="hidden" name="review_id" value="{{ session.review_id }}">

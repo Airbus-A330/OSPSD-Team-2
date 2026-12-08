@@ -16,7 +16,7 @@ from app.user_providers import user_trello_issue_creator, user_workflow_builder
 from app.workflows import IssueCreator, ProjectKickoffWorkflow
 
 
-def resolve_connection(
+def resolve_grant(
     store: ProviderConnectionStore, owner: str, provider: str
 ) -> ProviderConnection:
     """Resolve and refresh one owned connection before provider construction."""
@@ -24,7 +24,6 @@ def resolve_connection(
     if (
         connection is not None
         and connection.status == "connected"
-        and connection.account_id.strip()
         and connection.expires_at is not None
         and connection.expires_at <= int(time.time())
     ):
@@ -48,7 +47,17 @@ def resolve_connection(
         except (OAuthError, ValueError, AttributeError):
             store.mark_attention(owner, provider, expected=expired_connection)
             raise LookupError("Provider connection requires reconnect") from None
-    if connection is None or connection_needs_attention(provider, connection):
+    if connection is None or connection.status != "connected":
+        raise LookupError("Provider authorization unavailable")
+    return connection
+
+
+def resolve_connection(
+    store: ProviderConnectionStore, owner: str, provider: str
+) -> ProviderConnection:
+    """Require both a usable grant and its execution target."""
+    connection = resolve_grant(store, owner, provider)
+    if connection_needs_attention(provider, connection):
         raise LookupError("Provider connection unavailable")
     return connection
 

@@ -468,6 +468,7 @@ def _proposal_view(proposal: _AgentProposal) -> Proposal:
         proposal.target,
         proposal.effects,
         displayed,
+        proposal.connection_set_id if proposal.authoritative else None,
     )
 
 

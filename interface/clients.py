@@ -9,6 +9,7 @@ import httpx
 from calendar_contract import ErrorCode
 from pydantic import ValidationError
 
+from app.destination_names import Destination, DestinationQuery
 from app.workflows import (
     ProjectKickoffFailureResult,
     ProjectKickoffRequest,
@@ -202,6 +203,7 @@ class Proposal:
     target: str
     effects: tuple[str, ...]
     changes: tuple[ProposedChange, ...]
+    connection_set_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -282,6 +284,9 @@ class AccountClient(Protocol):
     async def select_storage(self, implementation: str) -> AccountView: ...
     async def authorize_bucket(self, bucket: str) -> str: ...
     async def disconnect_bucket(self) -> AccountView: ...
+    async def destinations(
+        self, kind: DestinationQuery, board: str | None, revision: str | None
+    ) -> list[Destination]: ...
     async def update_target(self, provider: str, target: str) -> AccountView: ...
     async def disconnect(self, provider: str) -> AccountView: ...
     async def logout(self) -> AccountView: ...

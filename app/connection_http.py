@@ -9,10 +9,12 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, StrictStr
 
+from app.destination_names import Destination, DestinationQuery, read_destinations
+from app.user_workflow import resolve_grant
 from app.gcs_kickoff import can_use_bucket, google_storage_client
 from app.identity_http import identity
 from app.oauth_state import OAuthStateStore
@@ -185,6 +187,40 @@ def callback(
         raise HTTPException(
             status_code=400, detail="Provider authorization failed"
         ) from None
+
+
+@router.get("/destinations/{kind}")
+def destinations(
+    kind: DestinationQuery,
+    request: Request,
+    board: str | None = Query(None, pattern=r"^[A-Za-z0-9_-]{1,128}$"),
+    revision: str | None = Query(None, min_length=1, max_length=128),
+    owner: str = Depends(identity),
+) -> list[Destination]:
+    """List Trello choices or read the selected destination for an exact proposal."""
+    if kind == "lists" and not board:
+        raise HTTPException(422, "Choose a Trello board.")
+    selected = kind in {"calendar", "trello"}
+    store = _store(request)
+    if selected and (not revision or not store.permission(owner, revision)):
+        raise HTTPException(409, "The proposal's destinations have changed.")
+    try:
+        grant = resolve_grant(
+            store, owner, "calendar" if kind == "calendar" else "issue_tracker"
+        )
+    except LookupError:
+        raise HTTPException(409, "Refresh the provider connection.") from None
+    if selected and not grant.account_id:
+        raise HTTPException(409, "Choose a destination first.")
+    try:
+        choices = read_destinations(kind, grant, board)
+    except (httpx.HTTPError, ValueError, KeyError, TypeError):
+        raise HTTPException(
+            502, "Could not read the provider's destination names."
+        ) from None
+    if selected and revision and not store.permission(owner, revision):
+        raise HTTPException(409, "The proposal's destinations have changed.")
+    return choices
 
 
 @router.patch("/{provider}/target")

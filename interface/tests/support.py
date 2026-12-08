@@ -12,6 +12,7 @@ from app.main import create_app
 from app.identity_http import identity
 from app.workflow_composition import get_project_kickoff_workflow
 from app.workflows import DocumentResult, IssueResult, ProjectKickoffWorkflow
+from app.destination_names import Destination, DestinationQuery
 from interface.clients import (
     AccountView,
     AgentView,
@@ -182,6 +183,12 @@ class FakeAccount:
     async def select_storage(self, implementation: str) -> AccountView:
         self.actions.append(("select_storage", implementation))
         return self.view
+
+    async def destinations(
+        self, kind: DestinationQuery, board: str | None, revision: str | None
+    ) -> list[Destination]:
+        self.actions.append((kind, board or revision or ""))
+        return [Destination(id="demo", name="Demo destination")]
 
     async def update_target(self, provider: str, target: str) -> AccountView:
         self.actions.append(("target", f"{provider}:{target}"))

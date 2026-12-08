@@ -1,11 +1,20 @@
 """HTTP adapter for Team 2 identity and provider-connection endpoints."""
 
 from typing import Literal
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 
 import httpx
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, ValidationError
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictInt,
+    StrictStr,
+    TypeAdapter,
+    ValidationError,
+)
 
+from app.destination_names import Destination, DestinationQuery
 from interface.clients import (
     AccountView,
     ConnectionView,
@@ -228,6 +237,18 @@ class HTTPAccountClient:
             json={"implementation": implementation},
         )
         return await self.status()
+
+    async def destinations(
+        self, kind: DestinationQuery, board: str | None, revision: str | None
+    ) -> list[Destination]:
+        """Read only names and IDs from the owner's connection API."""
+        query = urlencode(
+            {key: val for key, val in (("board", board), ("revision", revision)) if val}
+        )
+        response = await self._request(
+            "GET", f"/connections/destinations/{kind}?{query}"
+        )
+        return TypeAdapter(list[Destination]).validate_json(response.content)
 
     async def update_target(self, provider: str, target: str) -> AccountView:
         """Select a non-secret destination for an owned provider connection."""
