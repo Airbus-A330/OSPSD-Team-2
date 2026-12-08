@@ -34,7 +34,7 @@ approval of an exact proposal before any provider write. See the
 1. Ask the operator to start the interface, then open **http://127.0.0.1:8002**.
 2. Check which environment the operator supplied. The controlled demo uses
    synthetic accounts and provider records. Keep real credentials out of it.
-3. In **Project kickoff**, enter an event title, start/end times with UTC offsets,
+3. In **Project kickoff**, enter a searchable event title such as `Atlas kickoff`, start/end times with UTC offsets,
    a lowercase document path, document text, and follow-up issue title. For example:
    - Start: `2030-01-15T10:00:00-05:00`
    - End: `2030-01-15T10:30:00-05:00`

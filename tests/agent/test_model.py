@@ -71,6 +71,7 @@ def test_openai_adapter_sends_structured_context_and_parses_decision() -> None:
     payload = json.loads(request.data)
     assert request.get_header("Authorization") == "Bearer secret-model-key"
     assert "secret-model-key" not in json.dumps(payload)
+    assert "project name in the calendar event title" in payload["instructions"]
     assert payload["model"] == "controlled-model"
     assert payload["text"]["format"]["type"] == "json_schema"
     assert decision.action == "clarification"

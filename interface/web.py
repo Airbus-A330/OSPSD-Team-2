@@ -39,7 +39,7 @@ from interface.manual_client import HTTPManualKickoffClient, ManualProposal
 
 ROOT = Path(__file__).parent
 FIELDS = (
-    ("title", "Event title", "Project kickoff"),
+    ("title", "Event title", "Atlas kickoff"),
     ("start", "Start time with UTC offset", "2030-01-15T10:00:00-05:00"),
     ("end", "End time with UTC offset", "2030-01-15T10:30:00-05:00"),
     ("document_path", "Document path", "/projects/your-project/kickoff.md"),
