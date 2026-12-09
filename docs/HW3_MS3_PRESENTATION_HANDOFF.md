@@ -1,5 +1,7 @@
 # MS3 presentation handoff for Yasmin
 
+The team is submitting the [controlled Manual Kickoff recording](evidence/demo-day/kickoff-handoff-controlled-backup.mp4). The presentation handoff below records the original live plan. [Recording notes](evidence/demo-day/README.md)
+
 **Team 2, Calendar vertical.** Kickoff Handoff gives student software-team leads one review for a meeting, an agenda, and a follow-up card. Demo Day is December 9. Use the figures as a dated evidence snapshot.
 
 | Presentation point | Evidence to put on screen or say |

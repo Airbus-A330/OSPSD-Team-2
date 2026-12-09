@@ -1,5 +1,7 @@
 # Kickoff Handoff Demo Day
 
+The team selected the [controlled Manual Kickoff recording](evidence/demo-day/kickoff-handoff-controlled-backup.mp4) for submission. The live run of show below is retained as the original plan. [Recording notes](evidence/demo-day/README.md) · [Separate hosted verification](evidence/verification/2026-12-08/README.md)
+
 **Wednesday, December 9, 2026.** Nick presents the problem, traction, and unit economics. Leon drives the kickoff and answers delivery questions. Proposed joint rehearsal is **Tuesday, December 8, 11:30 a.m. Eastern**, pending Leon’s confirmation.
 
 ## Three-minute run of show
