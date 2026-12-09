@@ -479,3 +479,30 @@ def test_web_role_serves_ui_and_api_on_one_origin(monkeypatch, tmp_path):
             assert policy.status_code == 200
             assert policy.headers["content-type"].startswith("text/html")
             assert f"<h1>{title}</h1>" in policy.text
+
+
+def test_hosted_workspace_forwards_signed_in_trello_board_and_list_queries(
+    monkeypatch, tmp_path
+):
+    from interface import web
+    from interface.clients import AccountView, ConnectionView
+    from interface.tests.support import FakeAccount
+
+    monkeypatch.setenv("IDENTITY_DATABASE", str(tmp_path / "identity.sqlite"))
+    monkeypatch.setenv("SERVICE_ROLE", "web")
+    account = FakeAccount("controlled")
+    account.view = AccountView(
+        True, "Owner", (ConnectionView("issue_tracker", "attention"),)
+    )
+    workspace = web.create_app(session_factory=lambda token: (None, None, account))
+    monkeypatch.setattr(web, "create_environment_app", lambda: workspace)
+
+    with TestClient(create_hosted_app()) as client:
+        home = client.get("/")
+        assert "Enter a list ID manually" in home.text
+        for path, query in (("boards", {}), ("lists", {"board": "team-board"})):
+            response = client.get(f"/workspace/destinations/{path}", params=query)
+            assert response.status_code == 200
+            assert response.json() == [{"id": "demo", "name": "Demo destination"}]
+
+    assert account.actions == [("boards", ""), ("lists", "team-board")]
