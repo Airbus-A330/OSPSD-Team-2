@@ -1,13 +1,16 @@
-# Extra credit evidence (HW3 Milestone 2)
+# HW3 extra-credit evidence
+
+Current results are in the [December 9 closure assessment](../verification/2026-12-09/README.md). The [launch-week Usage capture](../launch-week/product-usage-post-close.json) supersedes the earlier capture status. The team plans to show Usage and [unit economics](../../HW3_MS3_UNIT_ECONOMICS.md) during [live Demo Day](../../HW3_MS3_DEMO_DAY.md).
+
+## Historical Milestone 2 record
 
 Base commit: `ba66a0c886d8bef6eb658b88ebca81ea872ce8dc` (`hw3-ms2-submission`)
 Implementation branch: `hw3-ms2-extra-credits`; implementation commit `2500ea0675ad94c076d3d8abae4c8a7ec257fff2`
-(record the exact-commit CI run once it completes)
 
 | Extension | Status | Record |
 | --- | --- | --- |
 | A second interface (terminal client) | IMPLEMENTED — automated and local-process verification PASS | [second-interface.md](second-interface.md) |
-| Usage statistics page | IMPLEMENTED — automated verification PASS; deployed screenshot and launch-week numbers pending | [usage-statistics.md](usage-statistics.md) |
+| Usage statistics page | IMPLEMENTED — automated verification passed; post-close hosted aggregate capture retained | [usage-statistics.md](usage-statistics.md) · [post-close capture](../launch-week/product-usage-post-close.json) |
 | Your agent manages your own work | COMPLETED — execution and outcomes reported by Nicolas Ollivier | [agent-manages-own-work.md](agent-manages-own-work.md) |
 
 Verification on 2026-12-02 (local Windows, `uv run --locked`):
@@ -20,10 +23,3 @@ Verification on 2026-12-02 (local Windows, `uv run --locked`):
   files: 1323 passed, 3 skipped, so nothing existing regressed.
 - PostgreSQL suite (`tests/postgres_cases.py`) against a disposable local
   `postgres:16` container: **8 passed**, including the new usage migration case.
-
-## Remaining live steps
-
-1. Retain the exact-commit CI run for the PR and record it here.
-2. Deploy, then capture a screenshot of `/usage` and record real launch-week counts at Demo Day.
-3. Add independent provider inspection only if the release owner elects to
-   strengthen Nicolas's completed EC2 report; do not replace the reported result.

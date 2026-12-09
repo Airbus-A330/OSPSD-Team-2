@@ -1,5 +1,7 @@
 # HW3 Milestone 2 readiness ledger
 
+This ledger preserves the MS2 release assessment and the evidence available at that deadline. The [December 9 MS3 closure assessment](evidence/verification/2026-12-09/README.md) records current implementation, peer feedback, hosted and controlled verification, and remaining prerequisites. Apply the current assessment to MS3 release decisions.
+
 This is the canonical entry point for Build and Ship readiness. `PASS` means the
 linked retained artifact proves the claim. A procedure or historical HW2 record
 does not make a future release pass.

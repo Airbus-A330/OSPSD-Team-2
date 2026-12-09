@@ -1,5 +1,7 @@
 # Extra Credit — Usage Statistics Page
 
+Current hosted evidence is the [December 7 UTC post-close aggregate capture](../launch-week/product-usage-post-close.json), interpreted in the [MS3 traction report](../../HW3_MS3_TRACTION_REPORT.md). The metadata below describes the original local implementation check.
+
 Date/time: 2026-12-02 (local implementation verification)
 Performed by: implementation pass on branch `hw3-ms2-extra-credits`
 Commit: base `ba66a0c886d8bef6eb658b88ebca81ea872ce8dc`; implementation commit `2500ea0675ad94c076d3d8abae4c8a7ec257fff2`

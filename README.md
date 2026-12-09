@@ -8,6 +8,16 @@ The repository is designed so that another developer can clone it, install depen
 
 ---
 
+## HW3 Milestone 3 — Kickoff Handoff
+
+[Release notes](docs/HW3_MS3_RELEASE_NOTES.md) ·
+[Traction report](docs/HW3_MS3_TRACTION_REPORT.md) ·
+[Retrospective](docs/HW3_MS3_RETROSPECTIVE.md) ·
+[Final readiness and verification](docs/READINESS.md) ·
+[Live Demo Day plan](docs/HW3_MS3_DEMO_DAY.md) ·
+[Demonstration video](docs/evidence/demo-day/kickoff-handoff-controlled-backup.mp4) ·
+[Extra-credit evidence](docs/evidence/extra-credit/README.md)
+
 ## HW3 Milestone 2 planning
 
 See the [Kickoff Handoff product brief](docs/HW3_MS2_PRODUCT_BRIEF.md),
@@ -32,7 +42,7 @@ Each operation is implemented through the shared provider-independent `EventProv
 
 Telemetry configuration, the golden-signals dashboard, and deployed verification
 are documented in [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md).
-HW3 storage supports configuration-selected Team 3 Dropbox and Team 6 S3 packages.
+The hosted workspace supports connected Dropbox or Team 6 Google Cloud Storage. The operator-configured composition path supports Team 3 Dropbox and Team 6 S3.
 [Storage integration](docs/STORAGE.md) documents tagged dependencies, external
 credentials, workflow handoff, error/retry behavior, and completed live-provider
 verification.

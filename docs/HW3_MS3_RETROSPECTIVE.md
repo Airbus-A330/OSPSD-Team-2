@@ -22,6 +22,8 @@ Users provided details in smaller steps than our early tests anticipated. In one
 
 The independent walkthroughs and December 8 hosted verification showed that the coordinated workflow could be completed. Those runs occurred outside the December 2–6 UTC launch window and cannot establish that the launch targets were met.
 
+Dayana’s later walkthrough made a separate deployment boundary visible. The hosted web role was missing the route that the Trello picker used. The route now forwards to the existing signed-in handler, with regression coverage for board and list lookup. Her uncertain Trello result after a successful document write remains a distinct observation. [Dayana’s walkthrough](https://github.com/Airbus-A330/OSPSD-Team-2/issues/143) · [Closure assessment](evidence/verification/2026-12-09/README.md)
+
 ### What would we change about how we planned our work?
 
 We would start external usability testing and qualitative discovery earlier. Controlled tests established important correctness and security properties, and uncoached walkthroughs exposed friction in provider setup and follow-up interactions that we could have addressed before launch.
