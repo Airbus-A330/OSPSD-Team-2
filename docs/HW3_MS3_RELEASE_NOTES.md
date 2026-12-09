@@ -9,7 +9,7 @@ Kickoff Handoff lets student team leads review and approve a Calendar event, sha
 - The hosted web process now forwards destination lookups to the signed-in workspace. Regression coverage exercises authorized board and list lookup and signed-out rejection. [Hosted routing fix](https://github.com/Airbus-A330/OSPSD-Team-2/pull/145) · [Hosting tests](../tests/test_hosting.py)
 - Assistant submits messages in place, shows progress, and retains prior details through clarification. Users can revise a pending kickoff and approve the updated proposal. Manual Kickoff uses the same authoritative approval path without a model call. Approval gates provider writes, and status refresh reads the recorded outcomes without repeating them. [Proposal revisions](https://github.com/Airbus-A330/OSPSD-Team-2/pull/136) · [Clarification fix](https://github.com/Airbus-A330/OSPSD-Team-2/pull/141) · [Manual approval integration test](../tests/integration/test_manual_workspace.py)
 - The standalone Calendar package supports time-window listing for consumers. The MS3 submission branch uses the existing Delivery pipeline, including agent health and Calendar CRUD and cleanup gates. [Calendar package integration](https://github.com/Airbus-A330/OSPSD-Team-2/pull/131) · [MS3 Delivery changes](https://github.com/Airbus-A330/OSPSD-Team-2/pull/139) · [Verification record](evidence/verification/2026-12-08/README.md)
-- The runtime dependency refresh addresses the advisories found in the closure audit. The patched lock passed the runtime and full dependency audits, 1,478 local regression tests, and 76 conformance tests. The three opt-in live provider cases remain separate from the local regression suite. [Local check record](evidence/verification/2026-12-09/README.md#local-checks-and-security)
+- The runtime dependency refresh addresses the advisories found in the closure audit. The patched lock passed the runtime and full dependency audits, 1,478 local regression tests, and 76 conformance tests. The three opt-in live provider cases remain separate from the local regression suite. [Local check record](evidence/verification/2026-12-09/README.md#automated-verification)
 
 ## Demonstration and launch findings
 
@@ -17,9 +17,9 @@ The team is presenting live at Demo Day. The [replacement recording](evidence/de
 
 Launch-week evidence covers December 2–6 UTC. Later hosted verification and the Team 6 discovery interview provide separate product evidence. [Traction report](HW3_MS3_TRACTION_REPORT.md) · [Team 6 interview](evidence/launch-week/team-6-interview.md) · [Retrospective](HW3_MS3_RETROSPECTIVE.md)
 
-## Known limits
+## Pilot scope
 
-- Completing Calendar authorization and creating an event through a personal Gmail account remain unconfirmed.
-- The intermittent initial Assistant request error has no confirmed resolution. The separate year-only clarification defect was fixed and retested.
-- The hosted routing fix addresses the picker’s missing route. The reported uncertain Trello write still needs verification against the affected setup.
-- The launch data cannot establish scenario-specific completion, abandonment, or returning-user rates.
+Use an eligible Google account and connected provider destinations. The
+[readiness record](READINESS.md) links the operating constraints and the
+release identity. The [traction report](HW3_MS3_TRACTION_REPORT.md) records
+the launch measurements and their limits.

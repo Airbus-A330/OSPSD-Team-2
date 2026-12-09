@@ -14,8 +14,9 @@ approval of an exact proposal before any provider write. See the
 2. Open **Connections**. Select **Connect** for Calendar, your chosen document
    storage, and Trello. Select **Continue to …** to review permissions on the
    provider's site. After returning, check the reported connection status.
-   Use **Refresh account status** if it has not updated. Set your Trello list
-   ID, and choose Dropbox or Team 6. For Team 6, connect your own Google Cloud
+   Use **Refresh account status** if it has not updated. Choose the Trello board
+   and list by name, or use manual list ID entry if discovery is unavailable.
+   Choose Dropbox or Team 6. For Team 6, connect your own Google Cloud
    bucket or use an existing [operator-linked bucket](STORAGE.md#link-a-team-6-bucket-to-a-signed-in-user).
 3. Use **Assistant** to prepare a kickoff or check an existing one. Expand
    **View full details** on each proposal card to check the destination, full

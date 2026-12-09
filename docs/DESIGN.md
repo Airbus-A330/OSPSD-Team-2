@@ -315,25 +315,16 @@ issue link.
 
 ## 16. Known limitations and future changes
 
-- The agent service is implemented, but repeated real-model evaluations and a
-  measured before/after improvement remain manual evidence gates.
-- The backend and agent integrate session identity and authoritative proposals;
-  the preview interface does not yet integrate the full approval flow.
-- Provider OAuth and the complete integration remain subject to live and human
-  verification. Direct Calendar operations use authenticated per-user
-  connections; agent-proposed S1 kickoff writes use the approved workflow.
-- The interface is a local single-test-account preview and has no completed
-  uncoached usability record.
-- Production multi-user persistence and deployment, complete API isolation
-  coverage, deployed end-to-end correlation, load, alert delivery,
-  backup restoration, game day, cost measurement, and dated teardown evidence
-  remain release gates.
-- Historical HW2 evidence demonstrates earlier operational capabilities but
-  does not prove the future Milestone 2 release.
-- Team 6 storage is installed and covered by controlled integration tests, but
-  real S3 verification and a same-image hosted configuration swap have not been
-  retained. Its upstream adapter also uses check-then-put creation, SDK retries,
-  and exposes no public client-close method; see [STORAGE.md](STORAGE.md).
+The hosted workspace uses verified sessions and per-user connections. Both
+Assistant and Manual Kickoff use the authoritative proposal and approval path.
+The [hosted walkthroughs](evidence/verification/2026-12-08/README.md) cover the
+three provider outcomes, and the [final readiness record](READINESS.md) defines
+the release scope and links the evaluation, security, and operations evidence.
+
+[Storage integration](STORAGE.md) distinguishes hosted Dropbox or Team 6
+selection from the operator-configured storage adapter and records its write
+semantics. The [operating constraints](evidence/verification/2026-12-09/README.md#operating-constraints)
+track outstanding hosted evidence and its owners.
 
 ## Compatibility anchors
 
@@ -345,5 +336,5 @@ The product scope and technical plan are summarized in Sections 1–14 above.
 
 The Milestone 1 three-provider trace is preserved in
 [DESIGN_HISTORY.md](DESIGN_HISTORY.md#hw3-deployment-and-request-trace-85).
-Current Milestone 2 deployment evidence must be tied to the exact release in
-[READINESS.md](READINESS.md).
+[Historical MS2 deployment evidence](READINESS_HISTORY.md) and
+[current MS3 readiness](READINESS.md) are tracked separately.

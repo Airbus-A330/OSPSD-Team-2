@@ -11,16 +11,12 @@ Team members and roles are in the [repository README](../README.md#team-members-
 | Assumption test and resulting decision | [Ranked assumptions and experiment](HW3_MS2_PRODUCT_BRIEF.md#ranked-assumptions-and-experiment) |
 | Ownership, dependencies, status and outcomes | [Milestone 2 tracker](HW3_MS2_TRACKER.md) |
 | Technical plan | [Milestone 2 design](DESIGN.md#hw3-milestone-2-kickoff-handoff-planning-design) |
-| Requirement and evidence status | [Milestone 2 readiness ledger](READINESS.md) |
+| Requirement and evidence status | [Milestone 2 readiness ledger](READINESS_HISTORY.md) |
 | Evidence record format and locations | [Evidence index](evidence/README.md) |
 
-The release owner uses [READINESS.md](READINESS.md) for the submission evidence
-handoff. A requirement changes to `PASS` only when it links to the matching
-retained record. The final revision's exact Delivery trace is retained below.
-The team reviewed the explicitly labeled manual evidence limits and approved the
-Milestone 2 release and submission. The GitHub tag and Release remain the final
-human publication step. Verify that course staff can open each intended link and
-sign in as ordinary users.
+This is the historical MS2 submission index. The team reviewed the evidence in
+the [MS2 readiness ledger](READINESS_HISTORY.md) and published v0.3.0. The
+exact-revision Delivery trace is retained below.
 
 ## Final release revision
 
@@ -32,7 +28,7 @@ sign in as ordinary users.
 | API Render deployment | `dep-dc8eul49v7es73901teg` — live; Calendar CRUD smoke passed; cleanup confirmed |
 | Agent Render deployment | `dep-dc8eucmi0phs73cf8dkg` — live; health HTTP 200 |
 | Retained evidence | [2026-12-02 final Delivery](evidence/release/2026-12-02/README.md) |
-| Tag / GitHub Release | `v0.3.0`; ready for the final human publication step |
+| Tag / GitHub Release | [v0.3.0](https://github.com/Airbus-A330/OSPSD-Team-2/releases/tag/v0.3.0) |
 
 ## Deployed product
 
@@ -44,11 +40,9 @@ sign in as ordinary users.
 - Deployed product: <https://ospsd-team-2-5ogi.onrender.com/>
 - Getting started: [Hosted sign-in](INTERFACE.md#hosted-sign-in)
 - Design: [Milestone 2 design](DESIGN.md#hw3-milestone-2-kickoff-handoff-planning-design)
-- Readiness and evidence: [Readiness ledger](READINESS.md)
+- Readiness and evidence: [Archived MS2 readiness ledger](READINESS_HISTORY.md)
 - Final Delivery: [retained record](evidence/release/2026-12-02/README.md)
-- GitHub Release: publish `v0.3.0` for the exact revision above, then replace
-  this instruction with the resulting immutable Release URL before Brightspace
-  submission. Do not submit a guessed URL.
+- GitHub Release: [v0.3.0](https://github.com/Airbus-A330/OSPSD-Team-2/releases/tag/v0.3.0)
 
 ## Extra Credits Claimed
 
@@ -74,6 +68,7 @@ Evidence: [agent-manages-own-work.md](evidence/extra-credit/agent-manages-own-wo
 
 **IMPLEMENTED.** The page is `/usage` on the web interface and the API endpoint is
 `GET /usage/summary`. Both use aggregate counts derived from authoritative run and
-approval state. The deployed screenshot and launch-week numbers are pending.
+approval state. The subsequent [MS3 traction report](HW3_MS3_TRACTION_REPORT.md)
+links the hosted launch-week capture.
 Guide: [Usage Statistics Page](INTERFACE.md#usage-statistics-page).
 Evidence: [usage-statistics.md](evidence/extra-credit/usage-statistics.md).

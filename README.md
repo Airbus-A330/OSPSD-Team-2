@@ -18,12 +18,19 @@ The repository is designed so that another developer can clone it, install depen
 [Demonstration video](docs/evidence/demo-day/kickoff-handoff-controlled-backup.mp4) ·
 [Extra-credit evidence](docs/evidence/extra-credit/README.md)
 
+| Product extension | Evidence |
+| --- | --- |
+| A second interface | [Terminal client](docs/evidence/extra-credit/second-interface.md) uses the same authenticated API and approval boundary. The local-process walkthrough and automated tests are retained. |
+| Your agent manages your own work | [Nicolas’s December 2 use](docs/evidence/extra-credit/agent-manages-own-work.md) records the team’s document, Trello task, Calendar event, and manual intervention. |
+| Usage statistics page | [Hosted Usage](https://ospsd-team-2-5ogi.onrender.com/usage) shows sessions, approved-change share, and recent active users. [Definitions and launch capture](docs/evidence/extra-credit/usage-statistics.md) |
+| Unit economics | [Cost analysis](docs/HW3_MS3_UNIT_ECONOMICS.md) separates observed charges, modeled cost per active lead, and the proposed price. |
+
 ## HW3 Milestone 2 planning
 
 See the [Kickoff Handoff product brief](docs/HW3_MS2_PRODUCT_BRIEF.md),
 [implementation tracker](docs/HW3_MS2_TRACKER.md),
 [reader-first design](docs/DESIGN.md), and canonical
-[readiness ledger](docs/READINESS.md).
+[archived MS2 readiness ledger](docs/READINESS_HISTORY.md).
 
 The [standalone Google Calendar package](packages/team2-calendar/README.md) supports Python 3.12–3.14 and can use another app’s Google Calendar grant.
 
@@ -73,7 +80,7 @@ three-provider integration, while [READINESS.md](docs/READINESS.md) distinguishe
 completed release evidence from remaining manual gates.
 
 Historical HW2 verification is retained in
-[docs/FINAL_VERIFICATION.md](docs/FINAL_VERIFICATION.md). Current Milestone 2
+[docs/FINAL_VERIFICATION.md](docs/FINAL_VERIFICATION.md). Current MS3
 release gates and evidence links are collected in
 [docs/READINESS.md](docs/READINESS.md).
 
@@ -589,7 +596,7 @@ The project intentionally favors clear boundaries and straightforward Python ove
 | [`docs/TESTING.md`](docs/TESTING.md) | Test strategy, coverage, and regression evidence |
 | [`docs/DECISIONS.md`](docs/DECISIONS.md) | Engineering decisions and trade-offs |
 | [`docs/DESIGN.md`](docs/DESIGN.md) | Current product architecture, trust boundaries, and design decisions |
-| [`docs/READINESS.md`](docs/READINESS.md) | Canonical HW3 Milestone 2 evidence ledger and manual gates |
+| [`docs/READINESS.md`](docs/READINESS.md) | Current HW3 release decision, scope, and verification |
 | [`docs/evidence/README.md`](docs/evidence/README.md) | Evidence format, location, and privacy rules |
 | [`docs/JOINT_CALENDAR_CONTRACT.md`](docs/JOINT_CALENDAR_CONTRACT.md) | Cross-team Calendar contract decision memo |
 | [`docs/TEAM_AGREEMENT.md`](docs/TEAM_AGREEMENT.md) | Team workflow and collaboration |

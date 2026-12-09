@@ -2,16 +2,13 @@
 
 December 9, 2026 · Team 2 · Calendar vertical · Kickoff Handoff
 
-The [MS2 readiness ledger](../../../READINESS.md) preserves the evidence available at its deadline and release revision `2265f9de57b40047acf0568b2424a5abc750a270`. This assessment covers MS3. The [assignment category coverage](#assignment-category-coverage) follows the supplied closure brief. It does not assign a numerical grade.
+The [archived MS2 ledger](../../../READINESS_HISTORY.md) preserves the historical v0.3.0 assessment. The [current readiness record](../../../READINESS.md) summarizes the pilot decision. The category mapping below uses the supplied *HW3 Grading Rubric Fall ’26*, pages 1–4, and the supplied assignment instructions. The rubric PDF provides the category overview. Detailed scoring tabs were unavailable.
 
-## Deployment and hosted verification
+## Release and deployment identity
 
-- The published branch revision `cff254f45de97f901ca4255aa5130596c1bdae97` passed all four CI gates and [Delivery run 48403467007](https://github.com/Airbus-A330/OSPSD-Team-2/actions/runs/48403467007). GitHub shows a tested image published by digest, agent health, real Google Calendar CRUD and cleanup, and a [retained Delivery archive](https://github.com/Airbus-A330/OSPSD-Team-2/actions/runs/48403467007/artifacts/16333841932). The archive download requires authenticated GitHub access. The digest and Render deployment IDs were not independently read from its contents.
-- On December 9, the hosted home page, `/healthz`, and `/readyz` returned HTTP 200. A signed-out browser session received HTTP 401 from the hosted Trello boards route after visiting the home page. The controlled signed-in regression verifies successful board and list lookup. [Hosting tests](../../../../tests/test_hosting.py) · [Destination ownership and provider-boundary tests](../../../../tests/integration/test_destination_names.py)
-- [December 8 verification](../2026-12-08/README.md) records independent hosted three-provider outcomes, a team-reported year-only clarification retest, local Google identity testing, controlled duplicate prevention, and real-model evaluation. Delivery's real Calendar smoke covers Calendar. The three-provider workflow has separate walkthrough evidence.
-- Local closure changes require their own exact-revision CI and Delivery before attributing the public deployment to the final tag target.
+The [v0.4.0 release](https://github.com/Airbus-A330/OSPSD-Team-2/releases/tag/v0.4.0) records the final commit and matching Delivery. The previous application deployment at `b9d3d43c3a0a1b9d1cfa436ef79df2d03ff72afe` passed [Delivery 48406095306](https://github.com/Airbus-A330/OSPSD-Team-2/actions/runs/48406095306). The [sanitized archive](https://github.com/Airbus-A330/OSPSD-Team-2/actions/runs/48406095306/artifacts/16336373147) confirmed both Render deployments used `sha256:ada1e68fa4ee60c87ead024228916ff867cba5434c09683ec80f2020ce9040c8`. Web/API deployment `dep-dccs93d6e07s73fnngig` passed real Calendar CRUD and cleanup. Agent deployment `dep-dccs8qqfngtc73fa8pqg` passed health.
 
-## Local checks and security
+## Automated verification
 
 The tested dependency revision is `d8f8391`. On Windows, Python 3.12.14 and uv 0.13.12 completed the following checks with exit code 0:
 
@@ -27,7 +24,17 @@ The tested dependency revision is `d8f8391`. On Windows, Python 3.12.14 and uv 0
 
 The initial Linux runtime audit returned exit code 1 with 11 advisories across certifi, OAuthLib, pyasn1, and Starlette. The security commit updates those packages and advances the direct FastAPI pin to allow the patched Starlette version. The product contract and provider package revisions are unchanged. Local Docker and PostgreSQL CI jobs were unavailable on this workstation, so the public run above remains the evidence for those gates on the previously published revision.
 
-## Controlled operational exercises
+During final documentation reconciliation, the same formatting, linting, typing, compilation, and import checks passed. The rerun produced 1,478 passing regression tests and the same three opt-in live skips in 56.11 seconds, plus 76 passing conformance tests in 2.57 seconds.
+
+## Functional and security verification
+
+- [Independent hosted walkthroughs](../2026-12-08/README.md) verified the three provider outputs and recorded approval and duplicate-prevention observations. The same evidence separates local Google sign-in and logout from hosted identity.
+- The hosted home page, `/healthz`, and `/readyz` returned HTTP 200 on December 9. The hosted picker returned HTTP 401 for a signed-out browser. The [signed-in hosting test](../../../../tests/test_hosting.py) passed with controlled provider dependencies. The [destination API tests](../../../../tests/integration/test_destination_names.py) cover ownership and lookup.
+- [Controlled security results](../../security/2026-12-02/auth-seams.md) and [owner-isolation integration tests](../../../../tests/integration/test_owned_approval_flow.py) verify account boundaries, connection revision, exact approval, and replay denial. [Approval-store tests](../../../../tests/test_approvals.py) cover cancellation and restart.
+- Five repetitions of both first-send recovery tests passed. Controlled loss of a response produces actionable feedback and disables approval until status is reconciled. The approval tests independently prove that execution needs authorization and that attempts cannot replay a completed action.
+- [PR #141](https://github.com/Airbus-A330/OSPSD-Team-2/pull/141) corrected the order and retention of conversation turns. The team reproduced the repeated year question before the change, then verified the deployed reply retained previous details. [Real-model evidence](../../agent-evals/2026-12-02/README.md) records 35 trials across the seven controlled scenarios. The hosted clarification retest and deterministic regression support the change. A measured before-and-after model evaluation with fresh wording was not retained.
+
+## Operational exercises
 
 Reproduce on Windows with locked dependencies:
 
@@ -51,19 +58,21 @@ The GitHub issues may be closed administratively. The scopes below reflect what 
 
 | Feedback | Disposition and verification |
 | --- | --- |
-| [#120 Trello picker and chat reload](https://github.com/Airbus-A330/OSPSD-Team-2/issues/120) | Fixed in the application. Named destination discovery and inline chat landed in [#133](https://github.com/Airbus-A330/OSPSD-Team-2/pull/133), and the hosted forwarding fix landed in [#145](https://github.com/Airbus-A330/OSPSD-Team-2/pull/145). Controlled signed-in and signed-out regressions passed. |
-| [#123 Calendar package](https://github.com/Airbus-A330/OSPSD-Team-2/issues/123) | Implemented in [#131](https://github.com/Airbus-A330/OSPSD-Team-2/pull/131). CI installs the standalone package as a Git consumer. |
-| [#124 Personal Google account](https://github.com/Airbus-A330/OSPSD-Team-2/issues/124) | Partial. The team reached Google's unverified-app screen after removing the NYU-only barrier. Full consent, an event write, provider read-back, and cleanup need an authorized personal account and valid OAuth publishing or test-user configuration. |
-| [#125 Unusable clarification response](https://github.com/Airbus-A330/OSPSD-Team-2/issues/125) | Follow-up context improved in [#130](https://github.com/Airbus-A330/OSPSD-Team-2/pull/130) and [#141](https://github.com/Airbus-A330/OSPSD-Team-2/pull/141). The reporter documented a successful retry with no writes before approval. The generic intermittent model failure remains a separate symptom. |
-| [#126 Conversation history and edits](https://github.com/Airbus-A330/OSPSD-Team-2/issues/126) | Implemented through [#132](https://github.com/Airbus-A330/OSPSD-Team-2/pull/132) and [#136](https://github.com/Airbus-A330/OSPSD-Team-2/pull/136). Controlled interface and approval tests exercise history and revisions. |
-| [#127 First-run polish](https://github.com/Airbus-A330/OSPSD-Team-2/issues/127) | Implemented in [#135](https://github.com/Airbus-A330/OSPSD-Team-2/pull/135). Sign-in presentation, Dropbox return, and kickoff naming have application and CI coverage. |
-| [#128 Time-only proposal revisions](https://github.com/Airbus-A330/OSPSD-Team-2/issues/128) | The workspace supports a pending proposal edit through [#136](https://github.com/Airbus-A330/OSPSD-Team-2/pull/136). The original reporter verified three outputs without duplicates after repeating the full request. That observation predates verification of the new edit UI. |
-| [#129 Setup and approval details](https://github.com/Airbus-A330/OSPSD-Team-2/issues/129) | Implemented in [#134](https://github.com/Airbus-A330/OSPSD-Team-2/pull/134) with controlled interface coverage. |
-| [#137 Year-only reply and first send](https://github.com/Airbus-A330/OSPSD-Team-2/issues/137) | [#141](https://github.com/Airbus-A330/OSPSD-Team-2/pull/141) fixed and retested the year-only reply. Local timeout coverage proves safe error rendering. The intermittent hosted first-send error has no confirmed cause or fix. |
-| [#143 Uncertain Trello step](https://github.com/Airbus-A330/OSPSD-Team-2/issues/143) | [#145](https://github.com/Airbus-A330/OSPSD-Team-2/pull/145) fixed the picker route and was [reviewed before merge](https://github.com/Airbus-A330/OSPSD-Team-2/pull/145#pullrequestreview-6255316082). A hosted signed-in retest with a disposable board and a full kickoff is needed to resolve the reported write outcome. |
-| [#144 Setup and First Send UX](https://github.com/Airbus-A330/OSPSD-Team-2/issues/144) | Picker routing fixed and clarification context improved. The intermittent unusable response and the reported storage-choice, navigation, and refresh confusion remain follow-up items. The route fix leaves those behaviors unchanged. |
+| [#120 Trello picker and chat reload](https://github.com/Airbus-A330/OSPSD-Team-2/issues/120) | **Fixed.** Named discovery and inline chat in [#133](https://github.com/Airbus-A330/OSPSD-Team-2/pull/133), with hosted forwarding in [#145](https://github.com/Airbus-A330/OSPSD-Team-2/pull/145). Signed-in and signed-out regressions passed. |
+| [#123 Calendar package](https://github.com/Airbus-A330/OSPSD-Team-2/issues/123) | **Fixed.** [#131](https://github.com/Airbus-A330/OSPSD-Team-2/pull/131) publishes the standalone package, which CI installs as a Git consumer. |
+| [#124 Personal Google account](https://github.com/Airbus-A330/OSPSD-Team-2/issues/124) | **Planned.** The NYU-only barrier changed and Google displayed the unverified-app screen. Complete the consent and write/read-back exercise with an enrolled personal test account. |
+| [#125 Unusable clarification response](https://github.com/Airbus-A330/OSPSD-Team-2/issues/125) | **Fixed** for retention of clarification details through [#130](https://github.com/Airbus-A330/OSPSD-Team-2/pull/130) and [#141](https://github.com/Airbus-A330/OSPSD-Team-2/pull/141). The reporter verified a successful retry with approval. **Planned** for intermittent unusable responses. |
+| [#126 Conversation history and edits](https://github.com/Airbus-A330/OSPSD-Team-2/issues/126) | **Fixed.** [#132](https://github.com/Airbus-A330/OSPSD-Team-2/pull/132) and [#136](https://github.com/Airbus-A330/OSPSD-Team-2/pull/136) add retained history and exact proposal revisions, with controlled tests. |
+| [#127 First-run polish](https://github.com/Airbus-A330/OSPSD-Team-2/issues/127) | **Fixed.** [#135](https://github.com/Airbus-A330/OSPSD-Team-2/pull/135) addresses sign-in presentation, Dropbox return, and kickoff naming with application and CI coverage. |
+| [#128 Time-only proposal revisions](https://github.com/Airbus-A330/OSPSD-Team-2/issues/128) | **Fixed** through the edit path in [#136](https://github.com/Airbus-A330/OSPSD-Team-2/pull/136) and verified in controlled tests. The reporter's earlier hosted run verified three outputs after repeating the complete request. |
+| [#129 Setup and approval details](https://github.com/Airbus-A330/OSPSD-Team-2/issues/129) | **Fixed** in [#134](https://github.com/Airbus-A330/OSPSD-Team-2/pull/134), with controlled interface coverage. |
+| [#137 Year-only reply and first send](https://github.com/Airbus-A330/OSPSD-Team-2/issues/137) | **Fixed** for year-only clarification in [#141](https://github.com/Airbus-A330/OSPSD-Team-2/pull/141), with a hosted retest. **Planned** for the intermittent hosted first-send symptom. |
+| [#143 Uncertain Trello step](https://github.com/Airbus-A330/OSPSD-Team-2/issues/143) | **Fixed** for the picker route in [#145](https://github.com/Airbus-A330/OSPSD-Team-2/pull/145), with hosted-role regression coverage. **Planned** for the specific uncertain write, which needs a signed-in disposable-board retest and provider read-back. |
+| [#144 Setup and first-send UX](https://github.com/Airbus-A330/OSPSD-Team-2/issues/144) | **Fixed** for the picker route and year-only context retention. **Planned** for intermittent unusable responses, overlong clarification, and storage-choice, navigation, and refresh confusion. |
 
-## Assignment category coverage
+## Assignment evidence mapping
+
+Milestone 1 verification includes a deployed swap and a controlled failure (instructions pp. 7–8). Agent evaluation calls for at least five real-model runs per key scenario and a measured iteration with fresh cases (pp. 22–23). Authentication and readiness call for a full outside-user walkthrough, a representative workload, alert delivery and clearance, release recovery, and backup restoration (pp. 29, 32–39). Earlier evidence is reusable where the scope matches. MS3 launch, feedback, traction, retrospective, and live demo are covered on pp. 48–49.
 
 | Category | Implementation and verification | Status |
 | --- | --- | --- |
@@ -74,12 +83,12 @@ The GitHub issues may be closed administratively. The scopes below reflect what 
 | 5. Product definition and plan | [Product brief](../../../HW3_MS2_PRODUCT_BRIEF.md) specifies audience, scenarios, success criteria, risk, and plan. | Verified complete |
 | 6. Usable client | [Interface guide](../../../INTERFACE.md), controlled Manual Kickoff, and independent Assistant walkthroughs establish usable paths. A current uncoached manual recovery walkthrough remains unrecorded. | Verified complete within documented scope |
 | 7. Agent behavior and execution | [Agent design](../../../AGENT.md), controlled authoritative approval, and hosted writes after review. | Verified complete within documented scope |
-| 8. Real-model tests and measured improvement | [35 real-model trials](../../agent-evals/2026-12-02/README.md), controlled regressions, and a qualitative hosted before/after. A measured fresh production-model rerun needs an authorized model budget. | Historical evidence retained |
+| 8. Real-model tests and measured improvement | [35 real-model trials](../../agent-evals/2026-12-02/README.md), controlled regressions, and a qualitative hosted clarification before/after. A measured rerun with fresh cases is not retained. | Repeated trials verified; measured iteration evidence limited |
 | 9. Identity, isolation, and containment | [Controlled security](../../security/2026-12-02/auth-seams.md), [local real Google sign-in and logout](../../security/2026-12-02/google-signin.md), and the automated replay, isolation, and cancellation tests. A two-account hosted credential lifecycle exercise requires authorized accounts and disposable targets. | Verified complete within controlled scope |
 | 10. Operational readiness | CI, Delivery, bounded workload, controlled SQLite restore, and historical alert/recovery are retained. Hosted correlated traces, production-like load, and PostgreSQL backup restore require authorized infrastructure or a disposable database environment. | Verified complete within documented scope |
 | 11. Engineering judgment | [Design](../../../DESIGN.md), [decisions](../../../DECISIONS.md), and peer review document exact approval, provider boundaries, and tradeoffs. | Verified complete within documented scope |
 | 12. Launch and peer use | [Launch announcement](https://nyu-cwf8604.slack.com/archives/C0C13TUUZJ5/p1796517794053969), peer walkthroughs, and the [launch report](../../../HW3_MS3_TRACTION_REPORT.md). | Verified complete within documented scope |
-| 13. Respond to feedback and release | Issue dispositions above, reviewed fixes, and [Final Submission PR](https://github.com/Airbus-A330/OSPSD-Team-2/pull/142). Exact-revision remote verification is required after pushing the closure commits. | Verified complete within documented scope |
+| 13. Respond to feedback and release | Issue dispositions above, reviewed fixes, [Final Submission PR](https://github.com/Airbus-A330/OSPSD-Team-2/pull/142), and the [v0.4.0 release record](https://github.com/Airbus-A330/OSPSD-Team-2/releases/tag/v0.4.0). | Dispositions and release linked |
 | 14. Traction and retrospective | [Traction](../../../HW3_MS3_TRACTION_REPORT.md), [retrospective](../../../HW3_MS3_RETROSPECTIVE.md), and [Team 6 interview](../../launch-week/team-6-interview.md) distinguish launch counts, qualitative discovery, and later observations. Scenario rates and return visits remain unmeasured. | Verified complete within measured scope |
 | 15. Demo Day | [Three-minute plan](../../../HW3_MS3_DEMO_DAY.md) and the [replacement recording](../../demo-day/README.md). | Ready for live demonstration; event outcome separate |
 
@@ -91,5 +100,12 @@ The GitHub issues may be closed administratively. The scopes below reflect what 
 | Your agent manages your own work | [Nicolas’s December 2 record](../../extra-credit/agent-manages-own-work.md) describes real team work and the manual intervention needed. |
 | Usage statistics page | [Hosted aggregate capture](../../launch-week/product-usage-post-close.json) and [metric definitions](../../extra-credit/usage-statistics.md). The live presentation is event evidence. |
 | Unit economics | [Cost model, price hypothesis, and dominant cost decision](../../../HW3_MS3_UNIT_ECONOMICS.md). Presentation is event evidence. |
-| Automated deployment gates | [Delivery](../../../DELIVERY.md) and the published run verify image checks, agent health, and real Calendar CRUD and cleanup. They do not establish an automated three-provider product scenario or a faulty MS3 release caught by that gate. |
-| Blameless postmortem | [Historical HW2 exercise](../../../reliability/postmortem.md). No separate HW3 incident or bonus is claimed from that record. |
+
+## Operating constraints
+
+| Scope | Impact, mitigation, and ownership |
+| --- | --- |
+| Personal account onboarding | Calendar consent can block kickoff before any write. Use an eligible Google account enrolled when required. Dorien owns a consent, write/read-back, and disconnect retest when an authorized personal account is available. Prior independent completions do not establish the return-and-disconnect portion of the outside-user exercise. |
+| Trello write uncertainty and alternate storage | Refresh the recorded outcome and inspect the exact target before issuing another write. The controlled Teams 3/6 selection works. Maksym and Leon own a disposable hosted Trello and alternate-storage walkthrough with direct provider read-back and cleanup when access is available. |
+| Intermittent first send | The user may need to reconcile the run before submitting again. Alexander owns follow-up diagnosis on the next reproducible hosted case, with sanitized timing and run evidence. |
+| Capacity and recovery | The controlled picker load and SQLite approval restore establish a local baseline. Leon and Nicolas own a representative agent-workload measurement and a disposable PostgreSQL restore before any expansion that relies on those capacity or recovery claims. Existing [alert and recovery evidence](../../../reliability/game-day.md) applies to the Calendar failure exercised. |
