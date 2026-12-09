@@ -466,6 +466,7 @@ def test_web_role_serves_ui_and_api_on_one_origin(monkeypatch, tmp_path):
         assert client.get("/readyz").json()["status"] in {"ready", "not_ready"}
         assert client.get("/connections").status_code == 401
         assert client.get("/usage/summary").status_code == 401
+        assert client.get("/workspace/destinations/boards").status_code == 401
         assert client.post("/action", data={"action": "sign_in"}).status_code == 403
         assert client.get("/", headers={"Host": "other.example"}).status_code == 400
         client.cookies.clear()

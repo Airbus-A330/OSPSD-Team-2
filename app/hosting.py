@@ -176,7 +176,12 @@ def create_hosted_app() -> FastAPI:
         from interface.web import create_environment_app
 
         interface = create_environment_app()
-        for path in ("/", "/usage", "/static/{path:path}"):
+        for path in (
+            "/",
+            "/usage",
+            "/static/{path:path}",
+            "/workspace/destinations/{kind}",
+        ):
             application.router.routes.append(
                 Route(path, interface, methods=["GET", "HEAD"])
             )
