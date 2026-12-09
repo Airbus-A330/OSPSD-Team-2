@@ -62,3 +62,15 @@ The 60 successful responses and 48 not-found responses fall into 12 nine-request
 - Use the complete December 2–6 UTC window and timestamped production run, session, approval, and provider outcome records. Count each initiated S1 run once and the first S2 check of a given run per user session. Deduplicate clarifications and repeat clicks. Include failures, refusals, cancellations, and abandonment in the denominators. Exclude labeled demos and controlled tests and count uncertain effects separately.
 - Report attempts, unique users, and timed completions for each scenario. For S1, check all three provider records and the five-minute limit. For S2, check the summary against durable outcomes and available provider evidence within 30 seconds.
 - Count distinct users with at least two eligible sessions, requests explicitly approved, and approved requests that completed execution. Preserve missing and untimestamped evidence as unknown. Apply the MS2 rollout pause if a guardrail violation is confirmed.
+
+### Additional qualitative discovery
+
+In an optional interview, a Team 6 member described collecting unresolved PRs and issues, coordinating through WhatsApp, meeting in Google Meet, and reviewing work in GitHub. The team introduced a shared changelog so members could find changes without reconstructing them from commits and messages.
+
+The participant wanted a useful plan to show all deliverables, who owned each one, when it was due, and which approvals were outstanding. This supports the broader coordination problem in the product brief. One interview establishes neither provider or interface preference nor adoption, frequency, or launch usage. [Team 6 interview and analysis](evidence/launch-week/team-6-interview.md)
+
+### Post-launch improvements and verification
+
+The findings table records what was open during launch. The workspace now supports Trello board and list discovery with a manual ID fallback, and submits Assistant messages asynchronously with in-place updates and progress feedback. Proposal details show available destination names. Follow-up changes retained conversation history, added an explicit way to revise a pending kickoff, and preserved earlier details when the user answered a year-only clarification. [Destination discovery and inline chat](https://github.com/Airbus-A330/OSPSD-Team-2/pull/133) · [Approval details](https://github.com/Airbus-A330/OSPSD-Team-2/pull/134) · [Conversation history](https://github.com/Airbus-A330/OSPSD-Team-2/pull/132) · [Proposal revisions](https://github.com/Airbus-A330/OSPSD-Team-2/pull/136) · [Clarification fix](https://github.com/Airbus-A330/OSPSD-Team-2/pull/141)
+
+The December 8 hosted verification recorded a successful three-provider kickoff and a successful retest of the year-only clarification. Independent reports also describe three provider outputs after approval, including a revised-time kickoff without observed duplicates. These observations fall outside the December 2–6 UTC reporting window and do not contribute to its counts or scenario success rates. [December 8 verification record](evidence/verification/2026-12-08/README.md)
