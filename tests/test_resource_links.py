@@ -166,11 +166,19 @@ def test_confirmations_are_persisted_before_optional_link_reads():
 
 def test_failed_link_reads_do_not_fail_or_repeat_successful_writes():
     workflow, calls, *_ = configured_workflow()
+    elapsed = 28
+
+    def checkpoint():
+        assert elapsed < 30, "Optional metadata exhausted the write deadline"
 
     def unavailable(step, reference):
+        nonlocal elapsed
+        elapsed += 3
         raise httpx.ReadTimeout("private provider details")
 
-    result = replace(workflow, resource_link=unavailable).run(request())
+    result = replace(workflow, resource_link=unavailable).run(
+        request(), before_step=checkpoint
+    )
     assert calls == ["storage", "issue_tracker", "calendar"]
     assert all("url" not in step for step in result.model_dump().values())
 

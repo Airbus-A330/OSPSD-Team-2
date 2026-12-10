@@ -261,23 +261,28 @@ class ProjectKickoffWorkflow:
         exception text nor provider details are copied to the public error.
         """
         progress = WorkflowProgress()
+        references: list[tuple[StepName, str]] = []
 
         def retain(step: StepName, reference: str) -> None:
-            # Persist confirmation before optional network lookup, including on crash.
             if record_progress:
                 record_progress(progress)
+            references.append((step, reference))
+
+        def add_links() -> None:
+            # Optional reads must not consume the budget for later approved writes.
             if self.resource_link is None:
                 return
-            try:
-                url = safe_resource_url(step, self.resource_link(step, reference))
-            except Exception:
-                # Navigation cannot turn a committed write into a failed/uncertain one.
-                return
-            if url:
-                result = getattr(progress, step)
-                result.url = url
-                if record_progress:
-                    record_progress(progress)
+            for step, reference in references:
+                try:
+                    url = safe_resource_url(step, self.resource_link(step, reference))
+                except Exception:
+                    # Navigation failures leave confirmed writes intact.
+                    continue
+                if url:
+                    result = getattr(progress, step)
+                    result.url = url
+                    if record_progress:
+                        record_progress(progress)
 
         if before_step:
             before_step()
@@ -298,6 +303,7 @@ class ProjectKickoffWorkflow:
             issue = self.issues.create_issue(request.issue_title)
             issues = IssueStepResult(issue=IssueResult(id=issue.id, title=issue.title))
         except Exception as error:
+            add_links()
             raise WorkflowFailure("issue_tracker", error, progress) from None
         progress.issue_tracker = issues
         retain("issue_tracker", issue.id)
@@ -306,9 +312,11 @@ class ProjectKickoffWorkflow:
         try:
             calendar = CalendarStepResult(event=self.calendar.create(request.event))
         except Exception as error:
+            add_links()
             raise WorkflowFailure("calendar", error, progress) from None
         progress.calendar = calendar
         retain("calendar", calendar.event.id)
+        add_links()
         return ProjectKickoffResult(
             calendar=calendar, storage=storage, issue_tracker=issues
         )
