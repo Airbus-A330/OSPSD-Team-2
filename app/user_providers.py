@@ -18,6 +18,7 @@ from app.gcs_kickoff import GCS_SCOPE, google_kickoff_creator, google_storage_cl
 from app.google_calendar import GOOGLE_CALENDAR_SCOPES, GoogleCalendarProvider
 from app.provider_connections import ProviderConnection
 from app.providers import EventProvider
+from app.resource_links import ProviderResourceLinks
 from app.storage_composition import team6_storage
 from app.workflow_composition import IssueTrackerCreator, StorageCreator
 from app.workflows import IssueCreator, ProjectKickoffWorkflow
@@ -158,4 +159,6 @@ def user_workflow_builder(
                     )
                 )
             )
-        yield ProjectKickoffWorkflow(calendar, storage, issue_creator)
+        yield ProjectKickoffWorkflow(
+            calendar, storage, issue_creator, ProviderResourceLinks(connections)
+        )

@@ -32,3 +32,17 @@ if (workspace) {
     });
   }
 }
+
+// Optional presentation enhancement; the server converts and validates wall times.
+const timeInput = document.getElementById("time-input");
+if (timeInput) {
+  const zone = document.getElementById("event-timezone");
+  if (!zone.value) zone.value = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+  function showTimeFields() {
+    for (const fields of document.querySelectorAll("[data-time-fields]")) {
+      fields.hidden = fields.dataset.timeFields !== timeInput.value;
+    }
+  }
+  timeInput.addEventListener("change", showTimeFields);
+  showTimeFields();
+}
