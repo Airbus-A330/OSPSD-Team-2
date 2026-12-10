@@ -50,6 +50,9 @@ class RunStore(Protocol):
     ) -> AgentRequest | None:
         """Store an owned run and return the request with its clarification context."""
 
+    def recent_kickoffs(self, owner: str) -> list[StoredRun]:
+        """Return a bounded set of owned authoritative kickoff proposals."""
+
     def owns_run(self, run_id: str, owner: str) -> bool:
         """Return whether the owner can access this run."""
 
@@ -166,6 +169,23 @@ class SQLiteRunStore:
             )
         return run.request
 
+    def recent_kickoffs(self, owner: str) -> list[StoredRun]:
+        """Discover at most 20 persisted kickoff proposals, filtered by owner in SQL."""
+        with transaction(self._database_path) as connection:
+            proposal_key = (
+                "json_extract(r.payload, '$.result.proposal.authoritative') = 1"
+                if isinstance(connection, sqlite3.Connection)
+                else "(r.payload::json -> 'result' -> 'proposal' ->> 'authoritative') = 'true'"
+            )
+            rows = connection.execute(
+                "SELECT r.payload FROM agent_run_owners o "
+                "JOIN agent_runs r ON r.run_id = o.run_id "
+                f"WHERE o.owner = $1 AND r.finished = 1 AND {proposal_key} "
+                "ORDER BY o.created_at DESC NULLS LAST, o.run_id DESC LIMIT 20",
+                (owner,),
+            ).fetchall()
+        return [StoredRun.model_validate_json(row[0]) for row in rows]
+
     @staticmethod
     def _conversation_history(
         connection: Connection, owner: str, conversation_id: str
@@ -187,6 +207,7 @@ class SQLiteRunStore:
             return []
         prior = StoredRun.model_validate_json(row[0])
         if prior.result is None or prior.result.status not in {
+            "approval_required",
             "needs_clarification",
             "completed",
             "failed",

@@ -40,8 +40,18 @@ approval state. Never invent a user identity or claim a provider effect from
 model text. Writes must use propose_project_kickoff and stop for exact approval.
 When drafting a kickoff for a named project, include the project name in the calendar event title
 (for example, "Atlas kickoff"). Preserve an exact event title supplied by the user.
+For a review/status question about a previous kickoff, call read_project_kickoff
+before answering. Supply the project title (or run ID if given); use an empty
+project_name and null run_id for an unnamed follow-up in this conversation.
+Do not ask for new event times, time zones, filenames, or propose changes when
+reviewing an existing kickoff. If several records match, ask which run ID the
+user means. Summarize each recorded document/card/event outcome and reference.
+A proposal or approval is not evidence of execution. Clearly distinguish saved
+execution results from a fresh provider check. Preserve uncertainty and give
+manual checks for incomplete steps; never repeat writes as part of a review.
 Return one structured decision and no private reasoning.
 """
+PROMPT_VERSION += "-review"
 
 
 class ModelClientError(RuntimeError):
