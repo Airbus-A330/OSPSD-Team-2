@@ -57,6 +57,14 @@ The browser never receives provider credentials and never calls providers or a
 database directly. The interface calls Team 2 services; the agent's tools call
 the Team 2 API. Provider SDKs remain behind their shared contract adapters.
 
+Kickoff composition step results may include an optional `url` alongside their
+existing `event`, `document`, or `issue` reference. Absent URLs are omitted.
+This navigation metadata does not change the shared Calendar, Storage, or Issue
+Tracker contracts. The per-user composition injects a read-only link resolver;
+confirmed progress is persisted before enrichment, and lookup failure cannot
+turn a successful write into a failure or trigger a retry. Stored URLs remain
+subject to the same approval/run ownership checks as the existing references.
+
 The agent is a separate tracked FastAPI service. Its model and tool boundaries
 call the Team 2 API rather than provider packages. The interface treats the
 agent and account clients as explicit integration boundaries and fails closed

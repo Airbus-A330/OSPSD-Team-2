@@ -10,6 +10,7 @@ from calendar_contract import ErrorCode
 from pydantic import ValidationError
 
 from app.destination_names import Destination, DestinationQuery
+from app.resource_links import safe_resource_url
 from app.workflows import (
     ProjectKickoffFailureResult,
     ProjectKickoffRequest,
@@ -41,6 +42,7 @@ class StepView:
     name: str
     state: str
     details: dict[str, str] = field(default_factory=dict)
+    url: str | None = None
 
 
 @dataclass(frozen=True)
@@ -133,6 +135,9 @@ def workflow_response(response: httpx.Response) -> ExecutionView:
                         for key, value in details.items()
                         if value is not None
                     },
+                    safe_resource_url(name, step.get("url"))
+                    if step["outcome"] == "succeeded"
+                    else None,
                 )
             )
         return ExecutionView(state, message, guidance, tuple(views), code)

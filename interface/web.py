@@ -40,6 +40,7 @@ from interface.clients import (
     uncertain_result,
 )
 from interface.manual_client import HTTPManualKickoffClient, ManualProposal
+from interface.time_inputs import TimeInputError, local_event_times
 
 ROOT = Path(__file__).parent
 FIELDS = (
@@ -421,9 +422,20 @@ def create_app(
             session.review_id = ""
             session.values = {
                 name: form.get(name, "")
-                for name in [*(f[0] for f in FIELDS), "document_content"]
+                for name in [
+                    *(f[0] for f in FIELDS),
+                    "document_content",
+                    "time_input",
+                    "start_local",
+                    "end_local",
+                    "timezone",
+                ]
             }
             try:
+                if session.values["time_input"] == "picker":
+                    session.values.update(local_event_times(session.values))
+                elif session.values["time_input"] not in {"", "iso"}:
+                    raise TimeInputError("Choose a supported time input method.")
                 session.draft = ProjectKickoffRequest.model_validate(
                     {
                         "event": {
@@ -450,6 +462,8 @@ def create_app(
                     finally:
                         session.executing = False
                 session.review_id = secrets.token_urlsafe(24)
+            except TimeInputError as error:
+                session.errors = [str(error)]
             except ValidationError as error:
                 session.errors = [
                     f"{'.'.join(str(part) for part in item['loc'])}: {item['msg']}"

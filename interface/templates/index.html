@@ -131,8 +131,17 @@
       {% if session.errors %}<div role="alert" class="error"><h3>Check these fields</h3><ul>{% for error in session.errors %}<li>{{ error }}</li>{% endfor %}</ul></div>{% endif %}
       <form method="post" action="/action">
         <input type="hidden" name="csrf" value="{{ session.csrf }}">
-        <div class="fields">{% for name, label, placeholder in fields %}<label for="{{ name }}">{{ label }}<input id="{{ name }}" name="{{ name }}" value="{{ session.values.get(name, '') }}" placeholder="{{ placeholder }}" required {% if name in ['start', 'end'] %}aria-describedby="time-help"{% endif %}></label>{% endfor %}</div>
-        <p id="time-help" class="muted">Include your UTC offset in each time, for example 2030-01-15T10:00:00-05:00. Use a new document path for a new kickoff; keep the same path when investigating an incomplete run.</p>
+        <div class="fields">{% for name, label, placeholder in fields if name not in ['start', 'end'] %}<label for="{{ name }}">{{ label }}<input id="{{ name }}" name="{{ name }}" value="{{ session.values.get(name, '') }}" placeholder="{{ placeholder }}" required></label>{% endfor %}</div>
+        <label for="time-input">Enter event times using</label>
+        <select id="time-input" name="time_input"><option value="picker" {% if session.values.get('time_input', 'picker') == 'picker' %}selected{% endif %}>Date and time picker</option><option value="iso" {% if session.values and session.values.get('time_input') != 'picker' %}selected{% endif %}>ISO times with UTC offsets</option></select>
+        <div class="fields" data-time-fields="picker">
+          <label for="start-local">Start date and time<input type="datetime-local" id="start-local" name="start_local" value="{{ session.values.get('start_local', '') }}" aria-describedby="time-help"></label>
+          <label for="end-local">End date and time<input type="datetime-local" id="end-local" name="end_local" value="{{ session.values.get('end_local', '') }}" aria-describedby="time-help"></label>
+          <label for="event-timezone">Time zone<input id="event-timezone" name="timezone" value="{{ session.values.get('timezone', '') }}" placeholder="America/New_York" aria-describedby="time-help" list="timezones"></label>
+          <datalist id="timezones"><option value="America/New_York"><option value="America/Chicago"><option value="America/Denver"><option value="America/Los_Angeles"><option value="Europe/London"><option value="Asia/Shanghai"><option value="UTC"></datalist>
+        </div>
+        <div class="fields" data-time-fields="iso">{% for name, label, placeholder in fields if name in ['start', 'end'] %}<label for="{{ name }}">{{ label }}<input id="{{ name }}" name="{{ name }}" value="{{ session.values.get(name, '') }}" placeholder="{{ placeholder }}" aria-describedby="time-help"></label>{% endfor %}</div>
+        <p id="time-help" class="muted">Check the time zone before review. The picker applies that zone's offset for each date, including daylight saving time. Alternatively, choose ISO times with UTC offsets, such as 2030-01-15T10:00:00-05:00. Only the selected input method is used. Use a new document path for a new kickoff; keep the same path when investigating an incomplete run.</p>
         <label for="document_content">Document text<textarea id="document_content" name="document_content" rows="6" required placeholder="Agenda, project goals, and decisions to make">{{ session.values.get('document_content', '') }}</textarea></label>
         <button name="action" value="review">Review changes</button>
       </form>

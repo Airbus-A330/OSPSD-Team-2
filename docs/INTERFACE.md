@@ -23,8 +23,13 @@ approval of an exact proposal before any provider write. See the
    document text, and event times before selecting **Approve all three changes**
    or **Approve this exact version**. Request changes or reject if anything is
    wrong. The sidebar opens each workspace section without clearing the draft.
-4. To prepare the same workflow without a model, use **Manual kickoff**. Fill
-   in the six fields, select **Review changes**, and approve the exact API
+4. To prepare the same workflow without a model, use **Manual kickoff**. Choose
+   start/end dates and times with the native picker and check the displayed IANA
+   time zone (for example `America/New_York`). The browser suggests its zone;
+   without JavaScript, enter it yourself. The server applies each date's daylight
+   saving offset. Nonexistent clock-change times are rejected; for a repeated
+   hour, choose **ISO times with UTC offsets** to identify the exact occurrence.
+   Fill in the remaining fields, select **Review changes**, and approve the exact API
    proposal with **Confirm and create all three**. To change the draft, first
    select **Reject and edit**. **Refresh recorded outcome** reads the same
    proposal without repeating a write.
@@ -45,10 +50,12 @@ that client. A successful website sign-in alone does not grant Calendar access.
 1. Ask the operator to start the interface, then open **http://127.0.0.1:8002**.
 2. Check which environment the operator supplied. The controlled demo uses
    synthetic accounts and provider records. Keep real credentials out of it.
-3. In **Project kickoff**, enter a searchable event title such as `Atlas kickoff`, start/end times with UTC offsets,
-   a lowercase document path, document text, and follow-up issue title. For example:
-   - Start: `2030-01-15T10:00:00-05:00`
-   - End: `2030-01-15T10:30:00-05:00`
+3. In **Manual kickoff**, enter a searchable event title such as `Atlas kickoff`,
+   choose start/end dates and times and confirm the time zone. Enter a lowercase
+   document path, document text, and follow-up issue title. For example:
+   - Start: January 15, 2030, 10:00 AM
+   - End: January 15, 2030, 10:30 AM
+   - Time zone: `America/New_York` (the review shows `-05:00`)
    - Document path: `/projects/my-test-project/kickoff.md`
 4. Select **Review changes**. No provider write happens during review. Check the
    complete document text, issue title, and event times. Select **Reject and edit**
@@ -56,9 +63,29 @@ that client. A successful website sign-in alone does not grant Calendar access.
 5. While waiting, leave the page open. The backend executes document → issue →
    calendar. It does not stream step updates, so the interface says **awaiting
    backend confirmation** rather than guessing which step is running.
-6. Read each result. Keep the returned document path/ID, issue ID, and event ID.
-   Print the page if you need a copy. Client drafts/results expire after 30 minutes
+6. Read each result. Use **Open created document/card/event** when a direct link
+   is available, and keep the returned document path/ID, issue ID, and event ID.
+   Links open in a new tab and may require signing into the connected provider
+   account. If no link is available, use the retained reference to find the
+   record in that service. Print the page if you need a copy. Client drafts/results expire after 30 minutes
    of inactivity or a restart; this is not a durable run-history service.
+
+### Result link availability
+
+New authenticated executions can retain Google Calendar's `htmlLink`, Trello's
+card `url`, and Dropbox's `preview_url`. These are fetched read-only with the
+same owner's execution connection snapshot. Google Cloud Storage uses its
+known bucket and object path for an authenticated console link. No sharing link,
+permission change, or temporary public download URL is created. The interface
+only renders approved HTTPS provider destinations.
+
+Confirmed writes are persisted before optional link lookup. A missing URL,
+metadata permission failure, timeout, or token refreshed only inside a provider
+SDK leaves the successful result and its references intact. Dropbox does not
+return `preview_url` for every file; older runs, controlled fixtures, and generic
+S3 destinations also may have no direct link. The UI explicitly explains this
+fallback. Refreshing a result reads the recorded links; it never retries writes
+or creates links retroactively.
 
 ### If something goes wrong
 
@@ -275,6 +302,7 @@ severity, fix commit, and independent retest. Do not record secrets or private d
 | Evidence | Status |
 | --- | --- |
 | Automated forms → HTTP client → actual API with controlled providers | Covered by `interface/tests/test_web.py` |
+| Native Manual time entry and result navigation | `interface/tests/test_time_inputs.py` covers seasonal offsets, DST gaps/overlap, explicit ISO fallback and no-JavaScript forms; `tests/test_resource_links.py` covers owner-scoped metadata, safe URLs, progress persistence, failures, and result rendering. No live provider writes. |
 | Agent request/status/cancel adapter | Covered against the exact agent-service HTTP payloads with controlled transport; no live model call |
 | Account and future approval adapter interactions | Covered using explicit fakes; no real auth/approval endpoints |
 | Browser visual inspection | Pending: computer-use permission was unavailable in the implementation environment |
