@@ -1,0 +1,32 @@
+{% macro provider_card(connection, csrf, nested=false) %}
+<article class="{{ 'provider-settings' if nested else 'connection-card' }}">
+  <div class="provider-heading">
+    <div>
+      <h2><span aria-hidden="true" class="provider-icon">{{ '▦' if connection.provider|lower == 'calendar' else '▤' if nested else '☷' }}</span> {{ 'Google Calendar' if connection.provider|lower == 'calendar' else 'Dropbox' if nested else 'Trello' if connection.provider == 'issue_tracker' else connection.provider }}</h2>
+      <p class="muted">{{ connection.message }}</p>
+      {% if connection.target %}
+        <p>Selected Trello list · <strong data-destination="trello" data-revision="{{ connection.target_revision }}">{{ connection.target }}</strong></p>
+      {% elif connection.state == 'needs_destination' %}
+        <details><summary>Find a list ID manually</summary><p>Open a card in that Trello list. Add <code>.json</code> to the card URL and copy its <code>idList</code> value.</p></details>
+      {% endif %}
+    </div>
+    <span class="connection-status{% if connection.state == 'connected' %} is-connected{% endif %}" data-state="{{ connection.state }}">{{ 'Choose a list' if connection.state == 'needs_destination' else connection.state|capitalize }}</span>
+  </div>
+  <form class="buttons" method="post" action="/action">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="provider" value="{{ connection.provider }}">
+    <button class="secondary" name="action" value="reconnect">{{ 'Connect' if connection.state == 'disconnected' else 'Reconnect' }}</button>
+    {% if connection.state != 'disconnected' %}<button class="secondary" name="action" value="disconnect">Disconnect</button>{% endif %}
+  </form>
+  {% if connection.provider == 'issue_tracker' and connection.state != 'disconnected' %}
+  {% include "trello-picker.html" %}
+  <details><summary>Enter a list ID manually</summary>
+  <form method="post" action="/action">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="provider" value="{{ connection.provider }}">
+    <label for="issue-target">Trello list ID<input id="issue-target" name="target" value="{{ connection.target }}" required pattern="[A-Za-z0-9_-]+"></label>
+    <button class="secondary" name="action" value="target">Save destination</button>
+  </form></details>
+  {% endif %}
+</article>
+{% endmacro %}

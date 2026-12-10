@@ -3,9 +3,13 @@ name: Build
 on:
   push:
   pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -32,3 +36,8 @@ jobs:
 
       - name: Build application
         run: make build
+
+      - name: Build and verify all packaged service entrypoints
+        run: |
+          make container-build
+          make container-check

@@ -1,0 +1,90 @@
+"""Local-only browser probe for #109's real Google sign-in endpoint."""
+import json
+import os
+from pathlib import Path
+import re
+from tempfile import TemporaryDirectory
+
+from fastapi import Depends, FastAPI
+from fastapi.responses import HTMLResponse
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+import uvicorn
+
+import app
+app.__path__.append('/tmp/issue97-auth-seams')
+from app.identity import IdentityStore
+from app.identity_http import identity, router
+
+
+def create_probe(client_id: str, state_dir: Path) -> FastAPI:
+    if not re.fullmatch(r'[a-z0-9-]+\.apps\.googleusercontent\.com', client_id):
+        raise ValueError('Expected a Google OAuth web client ID')
+    os.environ['GOOGLE_SIGNIN_CLIENT_ID'] = client_id
+    probe = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    probe.add_middleware(TrustedHostMiddleware, allowed_hosts=['localhost', 'testserver'])
+    probe.state.identity_store = IdentityStore(state_dir / 'identity.sqlite3')
+    probe.include_router(router)
+
+    @probe.get('/session-check')
+    def check(_: str = Depends(identity)) -> dict[str, bool]:
+        return {'authenticated': True}
+
+    @probe.get('/')
+    def home() -> HTMLResponse:
+        return HTMLResponse(PAGE.replace('CLIENT_ID_PLACEHOLDER', json.dumps(client_id)), headers={
+            'Cache-Control': 'no-store',
+            'Referrer-Policy': 'no-referrer-when-downgrade',
+            'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
+        })
+    return probe
+
+
+PAGE = '''<!doctype html><html lang="en"><meta charset="utf-8">
+<title>Local Team 2 Google sign-in probe</title>
+<h1>Local Team 2 Google sign-in probe</h1>
+<p>Sign-in and logout only. No provider connections or writes.</p>
+<div id="sign-in"></div><p id="result" role="status">Loading Google sign-in…</p>
+<button id="logout" disabled>Log out and verify revocation</button>
+<script>
+let bearer = null;
+const result = document.getElementById('result');
+const logout = document.getElementById('logout');
+const headers = () => ({Authorization: `Bearer ${bearer}`});
+async function receiveGoogleIdentity({credential}) {
+  if (bearer) { result.textContent = 'Log out before testing a second sign-in.'; return; }
+  try {
+    const login = await fetch('/auth/google', {method: 'POST',
+      headers: {'Content-Type': 'application/json'}, body: JSON.stringify({credential})});
+    if (!login.ok) { result.textContent = `FAIL: sign-in returned HTTP ${login.status}.`; return; }
+    bearer = (await login.json()).access_token;
+    logout.disabled = false;
+    const probe = await fetch('/session-check', {headers: headers()});
+    result.textContent = probe.ok ? 'PASS: signed in and protected request succeeded.' :
+      `FAIL: protected request returned HTTP ${probe.status}.`;
+  } catch { result.textContent = 'FAIL: sign-in request unavailable.'; }
+}
+logout.onclick = async () => {
+  try {
+    const oldHeaders = headers();
+    const end = await fetch('/auth/logout', {method: 'POST', headers: oldHeaders});
+    if (!end.ok) { result.textContent = `FAIL: logout returned HTTP ${end.status}.`; return; }
+    bearer = null;
+    logout.disabled = true;
+    const replay = await fetch('/session-check', {headers: oldHeaders});
+    result.textContent = replay.status === 401 ? 'PASS: signed out and old session rejected (401).' :
+      `FAIL: old session returned HTTP ${replay.status}.`;
+  } catch { result.textContent = 'FAIL: logout verification request unavailable.'; }
+};
+function renderSignIn() {
+  google.accounts.id.initialize({client_id: CLIENT_ID_PLACEHOLDER, callback: receiveGoogleIdentity});
+  google.accounts.id.renderButton(document.getElementById('sign-in'), {theme: 'outline'});
+  result.textContent = 'Ready for Google sign-in.';
+}
+</script>
+<script src="https://accounts.google.com/gsi/client" async onload="renderSignIn()"
+ onerror="result.textContent='FAIL: unable to load Google sign-in.'"></script></html>'''
+
+if __name__ == '__main__':
+    with TemporaryDirectory(prefix='issue97-google-probe-') as directory:
+        uvicorn.run(create_probe(os.environ['GOOGLE_SIGNIN_CLIENT_ID'], Path(directory)),
+                    host='127.0.0.1', port=18209, access_log=False)

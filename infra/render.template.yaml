@@ -1,0 +1,84 @@
+# Materialize with scripts/render_blueprint.py --image REGISTRY/IMAGE@sha256:DIGEST.
+# Never put credentials here. A template is not a provisioned environment.
+previews:
+  generation: "off"
+databases:
+  - name: ospsd-team-2-ms2-db
+    plan: free
+    region: ohio
+    postgresMajorVersion: "16"
+    ipAllowList: []
+services:
+  - type: web
+    name: ospsd-team-2-calendar
+    runtime: image
+    image:
+      url: __IMAGE_DIGEST_REF__
+    plan: free
+    region: ohio
+    numInstances: 1
+    healthCheckPath: /readyz
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: SERVICE_ROLE
+        value: web
+      - key: INTERFACE_API_URL
+        sync: false
+      - key: INTERFACE_AGENT_URL
+        sync: false
+      - key: INTERFACE_ALLOWED_HOSTS
+        sync: false
+      - key: INTERFACE_SECURE_COOKIE
+        value: "1"
+      - key: GOOGLE_SIGNIN_CLIENT_ID
+        sync: false
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ospsd-team-2-ms2-db
+          property: connectionString
+      - key: PROVIDER_ENCRYPTION_KEY
+        sync: false
+      - key: GOOGLE_CALENDAR_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CALENDAR_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_CALENDAR_REDIRECT_URI
+        sync: false
+      - key: DROPBOX_APP_KEY
+        sync: false
+      - key: DROPBOX_APP_SECRET
+        sync: false
+      - key: DROPBOX_REDIRECT_URI
+        sync: false
+      - key: TRELLO_OAUTH_CLIENT_ID
+        sync: false
+      - key: TRELLO_OAUTH_CLIENT_SECRET
+        sync: false
+      - key: TRELLO_OAUTH_REDIRECT_URI
+        sync: false
+      - key: PROVIDER_OAUTH_RETURN_URL
+        sync: false
+      - key: TRELLO_OAUTH_SCOPES
+        value: "read:member:trello read:board:trello write:card:trello offline_access"
+  - type: web
+    name: ospsd-team-2-agent
+    runtime: image
+    image:
+      url: __IMAGE_DIGEST_REF__
+    plan: free
+    region: ohio
+    healthCheckPath: /healthz
+    envVars:
+      - key: SERVICE_ROLE
+        value: agent
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ospsd-team-2-ms2-db
+          property: connectionString
+      - key: AGENT_API_BASE_URL
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: AGENT_MODEL
+        sync: false

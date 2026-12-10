@@ -1,0 +1,37 @@
+{
+  "source": "https://ospsd-team-2-5ogi.onrender.com/usage",
+  "capture_method": "Transcribed aggregate counts from the signed-in Usage page after the reporting window closed",
+  "display_window_start_utc": "2026-11-24T00:00:00Z",
+  "display_window_end_utc": "2026-12-07T02:41:34.254853Z",
+  "covers_entire_launch_window": true,
+  "observed": {
+    "accepted_agent_requests": 4,
+    "approved_changes_with_successful_execution": 0,
+    "approved_change_rate": 0,
+    "active_users_in_last_five_minutes": 0,
+    "conversation_starts_by_utc_date": {
+      "2026-11-24": 0,
+      "2026-11-25": 0,
+      "2026-11-26": 0,
+      "2026-11-27": 0,
+      "2026-11-28": 0,
+      "2026-11-29": 0,
+      "2026-11-30": 0,
+      "2026-12-01": 0,
+      "2026-12-02": 0,
+      "2026-12-03": 1,
+      "2026-12-04": 0,
+      "2026-12-05": 0,
+      "2026-12-06": 3,
+      "2026-12-07": 0
+    }
+  },
+  "unavailable": {
+    "explicit_approval_decisions": null,
+    "unique_launch_window_active_users": null,
+    "returning_users": null,
+    "scenario_attempts_and_outcomes": null,
+    "external_pilot_breakdown": null,
+    "internal_and_demo_breakdown": null
+  }
+}

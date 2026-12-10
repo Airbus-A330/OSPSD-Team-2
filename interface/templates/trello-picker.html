@@ -1,0 +1,11 @@
+<form method="post" action="/action" data-trello-picker hidden>
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="provider" value="issue_tracker">
+  <button type="button" class="secondary" data-load-boards>Choose a Trello list</button>
+  <div data-picker-fields hidden>
+    <label>Board<select data-boards required></select></label>
+    <label>List<select name="target" required disabled></select></label>
+    <button class="secondary" name="action" value="target" disabled>Save destination</button>
+  </div>
+  <p role="status" data-picker-status></p>
+</form>

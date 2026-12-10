@@ -1,0 +1,51 @@
+# Allowlist the complete build context. No local credentials, Git history,
+# tests, caches or arbitrary JSON files can enter a build layer.
+**
+!Dockerfile
+!.dockerignore
+!pyproject.toml
+!uv.lock
+!packages/
+!packages/team2-calendar/
+!packages/team2-calendar/pyproject.toml
+!packages/team2-calendar/README.md
+!packages/team2-calendar/src/
+!packages/team2-calendar/src/team2_calendar/
+!packages/team2-calendar/src/team2_calendar/*.py
+!packages/team2-calendar/src/team2_calendar/py.typed
+!app/
+!app/**/
+!app/**/*.py
+app/**/__pycache__/
+app/**/*.pyc
+app/**/*.json
+app/**/.env*
+app/**/*.pem
+app/**/*.key
+
+# MS2 runtime packages and UI assets; exclude test/demo code and local state.
+!agent_service/
+!agent_service/**/
+!agent_service/**/*.py
+!interface/
+!interface/**/
+!interface/**/*.py
+!interface/templates/*.html
+!interface/static/*.css
+!interface/static/*.js
+agent_service/**/__pycache__/
+interface/**/__pycache__/
+interface/tests/
+
+# Never include nested developer environments, repository metadata or secrets,
+# even if they contain Python files matched by the source allowlist above.
+**/.git/
+**/.venv/
+**/venv/
+**/env/
+**/secrets/
+**/.secrets/
+**/.pytest_cache/
+**/.mypy_cache/
+**/.ruff_cache/
+**/local_settings.py

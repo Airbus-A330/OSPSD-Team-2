@@ -1,0 +1,69 @@
+<section class="proposal-review" aria-labelledby="review-title">
+  {% set kickoff = view.proposal.target == '/workflows/project-kickoff' and view.proposal.changes|length == 3 %}
+  <h1 id="review-title">{{ 'Your kickoff is ready to review.' if kickoff else 'Review exact proposed changes' }}</h1>
+  <p class="muted">Review the changes before they are created in your connected accounts.</p>
+  {% for change in view.proposal.changes %}
+    <article class="proposal proposal-action"{% if view.proposal.connection_set_id and change.provider in ['Calendar', 'Issue Tracker'] %} data-destination="{{ 'calendar' if change.provider == 'Calendar' else 'trello' }}" data-revision="{{ view.proposal.connection_set_id }}"{% endif %}>
+      <div class="proposal-meta">
+        <span class="provider-name"><span aria-hidden="true">{{ '▦' if change.provider == 'Calendar' else '☷' if change.provider == 'Issue Tracker' else '▤' }}</span> {{ 'Google Calendar' if change.provider == 'Calendar' else 'Trello' if change.provider == 'Issue Tracker' else change.provider }}</span>
+        <span class="operation-label">Proposed {{ change.operation }}</span>
+      </div>
+      <h2>{{ change.after.get('title') or change.after.get('path') or change.target }}</h2>
+      {% if change.after.get('start') %}<p class="muted"><time datetime="{{ change.after.start }}">{{ change.after.start|event_time }}</time> → <time datetime="{{ change.after.end }}">{{ change.after.end|event_time }}</time></p>{% endif %}
+      <p class="proposal-target">{{ change.target }}</p>
+      <details>
+        <summary>View full details</summary>
+        <div class="{{ 'fields' if change.before else '' }}">
+          {% if change.before %}<div><h3>Before</h3><dl>{% for key, value in change.before.items() %}<dt>{{ key }}</dt><dd><pre>{{ value }}</pre></dd>{% endfor %}</dl></div>{% endif %}
+          <div><h3>After</h3><dl>{% for key, value in change.after.items() %}<dt>{{ key }}</dt><dd><pre>{{ value }}</pre></dd>{% else %}<dd>No resulting value.</dd>{% endfor %}</dl></div>
+        </div>
+      </details>
+    </article>
+  {% endfor %}
+  {% if kickoff %}<p>The document, Trello card, and calendar event are approved together. They run in that order.</p>{% endif %}
+  <p class="control-note review-note">✓ This proposal is awaiting your decision.</p>
+  {% if view.available_decisions %}
+    <form class="review-decisions" method="post" action="/action" data-progress="Sending your decision; waiting for backend confirmation.">
+      <input type="hidden" name="csrf" value="{{ session.csrf }}">
+      <input type="hidden" name="proposal_id" value="{{ view.proposal.proposal_id }}">
+      <input type="hidden" name="digest" value="{{ view.proposal.digest }}">
+      {% if 'approve' in view.available_decisions %}<button class="full-button" name="action" value="approve">{{ 'Approve all three changes' if kickoff else 'Approve this exact version' }}</button>{% endif %}
+      <div class="decision-options">
+        {% if 'change' in view.available_decisions %}<details><summary class="secondary-link">Request changes</summary><label for="clarification">What should change?<textarea id="clarification" name="clarification" rows="2"></textarea></label><button class="secondary" name="action" value="change">Request a change</button></details>{% endif %}
+        {% if 'reject' in view.available_decisions %}<button class="secondary reject-button" name="action" value="reject_proposal">Reject proposal</button>{% endif %}
+      </div>
+    </form>
+    {% if view.can_revise_kickoff %}
+        <details>
+          <summary class="secondary-link">Request changes</summary>
+          <form method="post" action="/action">
+            <input type="hidden" name="csrf" value="{{ session.csrf }}">
+            <input type="hidden" name="proposal_id" value="{{ view.proposal.proposal_id }}">
+            <input type="hidden" name="digest" value="{{ view.proposal.digest }}">
+            {% for change in view.proposal.changes %}
+              {% if change.provider == 'Calendar' %}
+                <label>Meeting title<input name="revision_title" value="{{ change.after.title }}" required></label>
+                <label>Meeting start (with UTC offset)<input name="revision_start" value="{{ change.after.start }}" required></label>
+                <label>Meeting end (with UTC offset)<input name="revision_end" value="{{ change.after.end }}" required></label>
+              {% elif change.provider == 'Issue Tracker' %}
+                <label>Trello card title<input name="revision_issue_title" value="{{ change.after.title }}" required></label>
+              {% else %}
+                <label>Document path<input name="revision_document_path" value="{{ change.after.path }}" required></label>
+                <label>Document text<textarea name="revision_document_content" required>
+{{ change.after.content }}</textarea></label>
+              {% endif %}
+            {% endfor %}
+            <button class="secondary" name="action" value="revise_kickoff">Review revised proposal</button>
+          </form>
+        </details>
+    {% endif %}
+  {% else %}
+    <p class="notice">Approval execution is not connected yet. You can review this exact proposal, but no write can be approved from this interface.</p>
+  {% endif %}
+  <details class="technical-details"><summary>Technical proposal details</summary>
+    <p>Proposal ID <code>{{ view.proposal.proposal_id }}</code></p>
+    <p>Proposal digest <code>{{ view.proposal.digest }}</code></p>
+    <p>API action <code>{{ view.proposal.method }} {{ view.proposal.target }}</code></p>
+    <p>Expected effects</p><ul>{% for effect in view.proposal.effects %}<li>{{ effect }}</li>{% endfor %}</ul>
+  </details>
+</section>

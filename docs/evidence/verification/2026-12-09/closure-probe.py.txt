@@ -1,0 +1,110 @@
+"""Run disposable SQLite recovery and controlled hosted-picker workload probes."""
+
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+import sqlite3
+from statistics import median, quantiles
+from tempfile import TemporaryDirectory
+from time import perf_counter
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+
+from app.approvals import ApprovalRejected, ApprovalStore, ExactAction
+from app.hosting import create_hosted_app
+from interface.clients import AccountView, ConnectionView
+from interface.tests.support import FakeAccount
+from interface.web import create_app
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+
+
+def restore() -> None:
+    started = utc_now()
+    with TemporaryDirectory() as directory:
+        original = ApprovalStore(Path(directory) / "source.db")
+        restored_path = Path(directory) / "restored.db"
+        action = ExactAction(
+            tool="kickoff",
+            method="POST",
+            target="/workflows/project-kickoff",
+            connection_id="controlled",
+            changes={"title": "Controlled kickoff"},
+        )
+        pending = original.propose("alice", "pending", action, now=10, expires=90)
+        done = original.propose("alice", "done", action, now=10, expires=90)
+        original.approve("alice", done, action.digest(), now=11)
+        original.claim("alice", done, action, now=12)
+        original.finish("alice", done, state="succeeded", outcome={"fixture": "confirmed"})
+        with (
+            closing(sqlite3.connect(original.path)) as source,
+            closing(sqlite3.connect(restored_path)) as destination,
+        ):
+            source.backup(destination)
+            assert destination.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+            assert destination.execute("SELECT count(*) FROM exact_approvals").fetchone() == (2,)
+        restored = ApprovalStore(restored_path)
+        assert restored.inspect("alice", pending)["state"] == "pending"
+        assert restored.inspect("alice", done)["outcome"] == {"fixture": "confirmed"}
+        for proposal in (pending, done):
+            try:
+                restored.claim("alice", proposal, action, now=13)
+            except ApprovalRejected:
+                continue
+            raise AssertionError("Unsafe execution claim after restore")
+    print(json.dumps({
+        "exercise": "SQLite restore", "started_utc": started, "ended_utc": utc_now(),
+        "approval_rows": 2, "unsafe_claims_rejected": 2, "integrity": "ok",
+    }))
+
+
+def workload() -> None:
+    account = FakeAccount("controlled")
+    account.view = AccountView(
+        True, "Owner", (ConnectionView("issue_tracker", "attention"),)
+    )
+    workspace = create_app(session_factory=lambda token: (None, None, account))
+    with (
+        patch.dict("os.environ", {"SERVICE_ROLE": "web"}),
+        patch("interface.web.create_environment_app", return_value=workspace),
+    ):
+        hosted = create_hosted_app()
+
+    def batch(worker: int) -> list[tuple[float, int]]:
+        samples = []
+        with TestClient(hosted) as client:
+            assert client.get("/").status_code == 200
+            for index in range(50):
+                path = "boards" if index % 2 == 0 else f"lists?board=board-{worker}"
+                start = perf_counter()
+                result = client.get("/workspace/destinations/" + path)
+                samples.append(((perf_counter() - start) * 1000, result.status_code))
+        return samples
+
+    started = utc_now()
+    start = perf_counter()
+    with ThreadPoolExecutor(max_workers=4) as workers:
+        results = [sample for group in workers.map(batch, range(4)) for sample in group]
+    elapsed = perf_counter() - start
+    durations = [ms for ms, status in results]
+    errors = sum(status != 200 for ms, status in results)
+    assert errors == 0
+    print(json.dumps({
+        "exercise": "Controlled hosted picker workload",
+        "started_utc": started, "ended_utc": utc_now(),
+        "requests": len(results), "concurrency": 4, "errors": errors,
+        "requests_per_second": round(len(results) / elapsed, 1),
+        "p50_ms": round(median(durations), 2),
+        "p95_ms": round(quantiles(durations, n=20)[18], 2),
+        "max_ms": round(max(durations), 2),
+    }))
+
+
+if __name__ == "__main__":
+    restore()
+    workload()
