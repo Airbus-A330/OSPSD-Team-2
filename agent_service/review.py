@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 import json
+import re
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictStr
@@ -41,6 +42,10 @@ def _title(run: StoredRun) -> str:
     )
 
 
+def _title_words(title: str) -> set[str]:
+    return set(re.findall(r"\w+", title.casefold()))
+
+
 @dataclass(frozen=True)
 class KickoffReviewer:
     """Identity and API client are supplied by the server, never tool arguments."""
@@ -54,7 +59,7 @@ class KickoffReviewer:
         self, arguments: KickoffReviewArguments, *, timeout_seconds: float | None
     ) -> KickoffReviewResult:
         candidates = self.store.recent_kickoffs(self.owner)
-        current_title_words: list[str] = []
+        current_title_words: set[str] = set()
         if arguments.run_id is not None:
             # Explicit references still go through ownership checks and may be older
             # than the bounded discovery window.
@@ -65,12 +70,10 @@ class KickoffReviewer:
             )
             candidates = [run] if run is not None else []
         elif arguments.project_name.strip():
-            words = arguments.project_name.casefold().split()
-            matches = [
-                run
-                for run in candidates
-                if all(word in _title(run).casefold() for word in words)
-            ]
+            words = _title_words(arguments.project_name)
+            if not words:
+                return self._not_found()
+            matches = [run for run in candidates if words <= _title_words(_title(run))]
             if matches:
                 candidates = matches
             else:
@@ -156,9 +159,9 @@ class KickoffReviewer:
             if current_title_words:
                 event = changes.get("event") if isinstance(changes, dict) else None
                 title = event.get("title") if isinstance(event, dict) else None
-                if not isinstance(title, str) or not all(
-                    word in title.casefold() for word in current_title_words
-                ):
+                if not isinstance(
+                    title, str
+                ) or not current_title_words <= _title_words(title):
                     return self._not_found()
             if isinstance(changes, dict):
                 evidence["requested"] = {

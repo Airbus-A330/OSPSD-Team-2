@@ -100,7 +100,7 @@ def review_boundary(tmp_path):
         assert all(token not in response.text for token in tokens.values())
         return response.json(), model
 
-    def propose(*, connection_set="set"):
+    def propose(*, connection_set="set", title="Demo Day practice kickoff"):
         return run_agent(
             "Prepare my Demo Day practice kickoff",
             "propose_project_kickoff",
@@ -108,7 +108,7 @@ def review_boundary(tmp_path):
                 **KICKOFF_ARGUMENTS,
                 "event": {
                     **KICKOFF_ARGUMENTS["event"],
-                    "title": "Demo Day practice kickoff",
+                    "title": title,
                 },
             },
             connection_set=connection_set,
@@ -275,6 +275,17 @@ def test_ambiguous_project_requires_owned_run_selection(review_boundary):
     assert effects == []
 
 
+def test_project_search_does_not_match_substrings_inside_title_words(review_boundary):
+    _, _, effects, _, requests, propose, review = review_boundary
+    propose(title="Training kickoff")
+    requests.clear()
+    result, _ = review(project="AI kickoff")
+    assert result["status"] == "needs_clarification"
+    assert "No matching saved kickoff" in result["message"]
+    assert requests == []
+    assert effects == []
+
+
 def test_status_read_failure_does_not_invent_success(review_boundary, monkeypatch):
     _, _, effects, _, _, propose, review = review_boundary
     propose()
@@ -308,9 +319,7 @@ def test_revised_title_is_found_in_current_conversation(review_boundary):
     assert result["status"] == "completed"
     assert original["run_id"] in result["message"]
     assert len(requests) == 1 and requests[0][0] == "GET"
-    wrong, _ = review(
-        project="Unrelated project", conversation=original["conversation_id"]
-    )
+    wrong, _ = review(project="Named Beta", conversation=original["conversation_id"])
     assert wrong["status"] == "needs_clarification"
     assert "No matching saved kickoff" in wrong["message"]
 
