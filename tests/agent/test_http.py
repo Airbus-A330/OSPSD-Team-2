@@ -13,7 +13,7 @@ from agent_service.contracts import (
     ToolCall,
 )
 from agent_service.main import build_agent_service, create_agent_app
-from agent_service.model import ScriptedModel
+from agent_service.model import ModelClientError, ScriptedModel
 from tests.agent.conftest import ControlledApi, build_service
 from app.identity import IdentityStore
 
@@ -254,4 +254,64 @@ def test_text_reply_after_year_answer_keeps_the_pending_kickoff(tmp_path: Path) 
         ConversationMessage(role="assistant", content=question),
         ConversationMessage(role="user", content="2026"),
         ConversationMessage(role="assistant", content=reply),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("error_code", "retryable"),
+    [("invalid_model_response", False), ("model_timeout", True)],
+)
+def test_failed_clarification_preserves_kickoff_details_after_restart(
+    tmp_path: Path, error_code: str, retryable: bool
+) -> None:
+    goal = (
+        "Prepare a kickoff for our demo day practice this Friday, December 11, "
+        "at 3pm for 30 minutes. Agenda: run through the 3 minute demo, assign "
+        "who answers questions, and check the live sign-in works."
+    )
+    question = "What should I name the document? You can use /kickoff.md."
+    model = ScriptedModel(
+        [
+            ModelDecision(action="clarification", message=question),
+            ModelClientError(error_code, retryable=retryable),
+        ]
+    )
+    with signed_client(
+        tmp_path, build_service(tmp_path, model, ControlledApi())
+    ) as client:
+        first = client.post("/agent/requests", json={"goal": goal}).json()
+        failed = client.post(
+            "/agent/requests",
+            json={
+                "conversation_id": first["conversation_id"],
+                "goal": "Use the default.",
+            },
+        ).json()
+    assert failed["status"] == "failed"
+    assert failed["proposal"] is None
+
+    # The interface sends only the answer and conversation ID, even after a
+    # restart. The server must recover the full request across the failed turn.
+    resumed = ScriptedModel(
+        [ModelDecision(action="clarification", message="Which year and time zone?")]
+    )
+    with signed_client(
+        tmp_path, build_service(tmp_path, resumed, ControlledApi())
+    ) as client:
+        response = client.post(
+            "/agent/requests",
+            json={
+                "conversation_id": first["conversation_id"],
+                "goal": "Name it /demo-day.md.",
+            },
+        )
+    assert response.status_code == 200
+    assert response.json()["status"] == "needs_clarification"
+    assert response.json()["proposal"] is None
+    assert resumed.contexts[0].goal == "Name it /demo-day.md."
+    assert resumed.contexts[0].conversation == [
+        ConversationMessage(role="user", content=goal),
+        ConversationMessage(role="assistant", content=question),
+        ConversationMessage(role="user", content="Use the default."),
+        ConversationMessage(role="assistant", content=failed["message"]),
     ]

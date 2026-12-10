@@ -189,6 +189,7 @@ class SQLiteRunStore:
         if prior.result is None or prior.result.status not in {
             "needs_clarification",
             "completed",
+            "failed",
         }:
             return []
         history = [

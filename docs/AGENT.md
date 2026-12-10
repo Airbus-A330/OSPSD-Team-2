@@ -123,6 +123,22 @@ headers.
 
 The run store persists requests, outcomes and cancellation in local SQLite or in the shared PostgreSQL selected by `DATABASE_URL`. Each request resolves its bearer to an internal owner before access to runs or conversations.
 
+Follow-up answers recover the conversation from the owner's last finished run,
+including a failed model turn. An unusable response or timeout therefore does not
+discard the original schedule, agenda, or intervening answers, including after a
+service restart. The bounded history retains the initial request and the most
+recent messages. A cancelled run does not resume its conversation automatically.
+
+The model instructions treat "use the default" as accepting the offered document
+filename (or `/kickoff.md` if no filename was offered), subject to the normal exact
+proposal review. They require all supplied agenda items in `document_content` and
+clarification of missing scheduling facts; a default filename is not execution
+approval. These prompt behaviors still require live-model verification. For issue
+#146, try the demo-day request with an explicit year and time zone, accept the
+offered filename, and check the proposal retains the duration and all three agenda
+items before approving. Credential-free tests verify history recovery across model
+failure and restart; they do not establish a live-model success rate.
+
 ## Deterministic tests and real-model evaluations
 
 `ScriptedModel` implements the same `ModelClient` interface as
