@@ -94,6 +94,9 @@ read. An empty project name reviews the current conversation's kickoff. When
 several records match, it asks for a run ID rather than guessing. Dialogue is
 retained after an approval proposal so immediate follow-ups keep their context.
 
+Title searches match whole words regardless of case. They distinguish dotted
+versions such as `1.2` and `2.1` and language names such as `C#` and `C++`.
+
 The tool retrieves the current revision through the authenticated approval API
 and validates its owner and run. A current provider connection selection is not
 required to review saved outcomes; new proposals still require one. It renders the recorded document/card/event

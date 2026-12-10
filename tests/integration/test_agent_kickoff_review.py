@@ -275,14 +275,37 @@ def test_ambiguous_project_requires_owned_run_selection(review_boundary):
     assert effects == []
 
 
-def test_project_search_does_not_match_substrings_inside_title_words(review_boundary):
+@pytest.mark.parametrize(
+    "saved, query",
+    [
+        ("Training kickoff", "AI kickoff"),
+        ("C++ kickoff", "C# kickoff"),
+        ("Release 2.1 kickoff", "Release 1.2 kickoff"),
+    ],
+)
+def test_project_search_does_not_return_a_different_project(
+    review_boundary, saved, query
+):
     _, _, effects, _, requests, propose, review = review_boundary
-    propose(title="Training kickoff")
+    propose(title=saved)
     requests.clear()
-    result, _ = review(project="AI kickoff")
+    result, _ = review(project=query)
     assert result["status"] == "needs_clarification"
     assert "No matching saved kickoff" in result["message"]
     assert requests == []
+    assert effects == []
+
+
+def test_project_search_selects_the_matching_language_and_version(review_boundary):
+    _, _, effects, _, _, propose, review = review_boundary
+    target = propose(title="C++ SDK release 1.2 kickoff")
+    propose(title="C# SDK release 1.2 kickoff")
+    propose(title="C++ SDK release 2.1 kickoff")
+
+    result, _ = review(project="c++ 1.2")
+
+    assert result["status"] == "completed"
+    assert target["run_id"] in result["message"]
     assert effects == []
 
 

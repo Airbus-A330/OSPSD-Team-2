@@ -43,7 +43,8 @@ def _title(run: StoredRun) -> str:
 
 
 def _title_words(title: str) -> set[str]:
-    return set(re.findall(r"\w+", title.casefold()))
+    # Keep dotted identifiers and language suffixes intact (e.g. 2.1, C++, C#).
+    return set(re.findall(r"\w+(?:\.\w+)*[+#]*", title.casefold()))
 
 
 @dataclass(frozen=True)
