@@ -95,7 +95,8 @@ several records match, it asks for a run ID rather than guessing. Dialogue is
 retained after an approval proposal so immediate follow-ups keep their context.
 
 The tool retrieves the current revision through the authenticated approval API
-and validates its owner and run. It renders the recorded document/card/event
+and validates its owner and run. A current provider connection selection is not
+required to review saved outcomes; new proposals still require one. It renders the recorded document/card/event
 outcomes and references directly, then ends the run: no second model answer,
 new proposal, provider mutation or replay follows the review. Pending approval
 is not execution; failed, uncertain and unattempted steps remain distinct.

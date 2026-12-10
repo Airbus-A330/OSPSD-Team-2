@@ -127,7 +127,7 @@ def create_agent_app(
             follow_redirects=False,
             trust_env=False,
         ) as client:
-            yield HttpProposalRegistrar(client, connection_set)
+            yield HttpProposalRegistrar(client, connection_set or None)
 
     make_registrar = registrar_factory or http_registrar
 
@@ -159,12 +159,12 @@ def create_agent_app(
         try:
             token = http_request.headers["authorization"].partition(" ")[2]
             connection_set = http_request.headers.get("x-connection-set", "")
-            if connection_set:
-                with make_registrar(token, connection_set) as registrar:
-                    return configured_service().run(
-                        request, owner=owner, session_token=token, registrar=registrar
-                    )
-            return configured_service().run(request, owner=owner, session_token=token)
+            # Reading saved outcomes requires identity, not an active provider
+            # connection. The registrar still rejects registration without one.
+            with make_registrar(token, connection_set) as registrar:
+                return configured_service().run(
+                    request, owner=owner, session_token=token, registrar=registrar
+                )
         except PermissionError:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from None
         except (ApprovalApiError, ValueError):

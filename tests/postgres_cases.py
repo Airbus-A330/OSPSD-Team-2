@@ -12,7 +12,14 @@ import psycopg
 from psycopg import sql
 import pytest
 
-from agent_service.contracts import AgentRequest, ModelDecision, StoredRun
+from agent_service.contracts import (
+    AgentRequest,
+    AgentRunResult,
+    ModelDecision,
+    ModelUsage,
+    StoredRun,
+    ToolCall,
+)
 from agent_service.main import create_agent_app
 from agent_service.model import ScriptedModel
 from agent_service.service import AgentLimits, AgentService
@@ -374,3 +381,52 @@ def test_ci_assertion_single_use_across_processes(target):
     store.revoke_ci_session(issued[0].token)
     assert not store.valid_ci_session(issued[0].token, owner, "test-calendar")
     assert exchange() is None
+
+
+def test_recent_kickoff_discovery_is_owned_authoritative_and_bounded(target):
+    store = SQLiteRunStore(target)
+    request = AgentRequest(goal="Prepare the kickoff")
+    proposal = (
+        ToolRegistry(ControlledApi())
+        .execute(
+            ToolCall(
+                call_id="test",
+                name="propose_project_kickoff",
+                arguments=KICKOFF_ARGUMENTS,
+            )
+        )
+        .proposal
+    )
+    assert proposal is not None
+    for number in range(24):
+        run_id = f"run-{number:02d}"
+        conversation = f"conversation-{number:02d}"
+        owner = "bob" if number == 23 else "alice"
+        assert (
+            store.save_owned(
+                run_id, StoredRun(request=request), owner, conversation, existing=False
+            )
+            is not None
+        )
+        result = AgentRunResult(
+            run_id=run_id,
+            conversation_id=conversation,
+            status="approval_required",
+            message="Review exact changes",
+            model_provider="controlled",
+            model_version="v1",
+            prompt_version="fixture",
+            trace=[],
+            usage=ModelUsage(),
+            proposal=proposal.model_copy(update={"authoritative": number != 22}),
+        )
+        assert store.finish(run_id, StoredRun(request=request, result=result))
+    restarted = SQLiteRunStore(Postgres(target.url))
+    alice = restarted.recent_kickoffs("alice")
+    assert len(alice) == 20
+    assert all(
+        run.result is not None and run.result.proposal.authoritative for run in alice
+    )
+    assert {run.result.run_id for run in alice}.isdisjoint({"run-22", "run-23"})
+    assert [run.result.run_id for run in restarted.recent_kickoffs("bob")] == ["run-23"]
+    assert restarted.recent_kickoffs("other") == []

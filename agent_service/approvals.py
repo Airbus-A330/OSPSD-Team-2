@@ -65,11 +65,11 @@ class HttpProposalRegistrar:
     def __init__(
         self,
         client: httpx.Client,
-        connection_set_id: str,
+        connection_set_id: str | None,
         *,
         timeout_seconds: float = 10,
     ) -> None:
-        if not connection_set_id.strip():
+        if connection_set_id is not None and not connection_set_id.strip():
             raise ValueError("Connection reference required")
         if not math.isfinite(timeout_seconds) or timeout_seconds <= 0:
             raise ValueError("Positive finite API timeout required")
@@ -86,6 +86,8 @@ class HttpProposalRegistrar:
         owner: str | None = None,
     ) -> Proposal:
         """Register exact changes within the remaining budget, never granting consent."""
+        if self._connection is None:
+            raise ApprovalApiError("A connection reference is required for proposals")
         timeout = self._remaining_timeout(timeout_seconds)
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", run_id):
             raise ApprovalApiError("Invalid run reference")

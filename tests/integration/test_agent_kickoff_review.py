@@ -52,9 +52,11 @@ def review_boundary(tmp_path):
     @contextmanager
     def registrar(token, connection):
         with TestClient(api, headers={"Authorization": f"Bearer {token}"}) as client:
-            yield HttpProposalRegistrar(client, connection)
+            yield HttpProposalRegistrar(client, connection or None)
 
-    def run_agent(goal, tool, arguments, *, user="alice", conversation=None):
+    def run_agent(
+        goal, tool, arguments, *, user="alice", conversation=None, connection_set="set"
+    ):
         # A second write decision must not run after the read tool returns.
         model = ScriptedModel(
             [
@@ -84,7 +86,11 @@ def review_boundary(tmp_path):
                 "/agent/requests",
                 headers={
                     "Authorization": f"Bearer {tokens[user]}",
-                    "X-Connection-Set": "set",
+                    **(
+                        {"X-Connection-Set": connection_set}
+                        if connection_set is not None
+                        else {}
+                    ),
                 },
                 json=body,
             )
@@ -94,7 +100,7 @@ def review_boundary(tmp_path):
         assert all(token not in response.text for token in tokens.values())
         return response.json(), model
 
-    def propose():
+    def propose(*, connection_set="set"):
         return run_agent(
             "Prepare my Demo Day practice kickoff",
             "propose_project_kickoff",
@@ -105,6 +111,7 @@ def review_boundary(tmp_path):
                     "title": "Demo Day practice kickoff",
                 },
             },
+            connection_set=connection_set,
         )[0]
 
     def review(*, project="Demo Day practice", run_id=None, **kwargs):
@@ -343,3 +350,21 @@ def test_cancelled_kickoff_review_never_reopens_execution(review_boundary):
     assert result["message"].count("not_attempted") == 3
     assert effects == []
     assert [method for method, _, _ in requests] == ["GET"]
+
+
+def test_review_needs_no_current_provider_connection_but_proposals_still_do(
+    review_boundary,
+):
+    _, _, effects, _, requests, propose, review = review_boundary
+    original = propose()
+    requests.clear()
+    result, _ = review(connection_set=None)
+    assert result["status"] == "completed"
+    assert original["run_id"] in result["message"]
+    assert [method for method, _, _ in requests] == ["GET"]
+    requests.clear()
+    rejected = propose(connection_set=None)
+    assert rejected["status"] == "failed"
+    assert rejected["proposal"] is None
+    assert requests == []
+    assert effects == []
