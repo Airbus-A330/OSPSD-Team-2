@@ -353,6 +353,9 @@ class CancelOnSaveStore:
         self.save(run_id, run)
         return run.request
 
+    def recent_kickoffs(self, owner: str) -> list[StoredRun]:
+        return []
+
     def owns_run(self, run_id: str, owner: str) -> bool:
         return self.run is not None
 

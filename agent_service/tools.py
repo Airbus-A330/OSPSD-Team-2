@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 import hashlib
 import json
-from typing import Protocol
+from typing import Literal, Protocol
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -13,6 +13,11 @@ from calendar_contract import Event
 from pydantic import BaseModel, ConfigDict, Field, StrictStr, ValidationError
 
 from agent_service.contracts import Proposal, ToolCall, ToolDefinition, ToolObservation
+from agent_service.review import (
+    KickoffReviewArguments,
+    KickoffReviewer,
+    KickoffReviewResult,
+)
 from app.workflows import ProjectKickoffRequest
 
 _MAX_API_RESPONSE_BYTES = 64_000
@@ -142,14 +147,32 @@ class ToolExecution:
 
     observation: ToolObservation
     proposal: Proposal | None = None
+    final_message: str | None = None
+    final_status: Literal["completed", "needs_clarification", "failed"] = "completed"
 
 
 class ToolRegistry:
-    """Explicit allowlist for the agent's two product-level tools."""
+    """Explicit allowlist for the agent's product-level tools."""
 
     def __init__(self, api: ApiServiceClient) -> None:
         self._api = api
         self._definitions = {
+            "read_project_kickoff": ToolDefinition(
+                name="read_project_kickoff",
+                purpose="Review a previous kickoff's recorded completion and outstanding steps. Find it by project title or owned run ID, without creating another kickoff.",
+                arguments_schema=KickoffReviewArguments.model_json_schema(),
+                result_schema=KickoffReviewResult.model_json_schema(),
+                preconditions=(
+                    "Signed-in owner; use an empty project_name and null run_id for this conversation's kickoff.",
+                ),
+                effects=(
+                    "Reads owned saved runs and the approval API; no provider mutations or retries.",
+                ),
+                failure_behavior=(
+                    "Ambiguous matches request a run ID; unavailable results preserve uncertainty.",
+                ),
+                requires_approval=False,
+            ),
             "read_calendar_event": ToolDefinition(
                 name="read_calendar_event",
                 purpose="Read one known Calendar event by its stable identifier.",
@@ -198,10 +221,40 @@ class ToolRegistry:
         *,
         timeout_seconds: float | None = None,
         session_token: str | None = None,
+        reviewer: KickoffReviewer | None = None,
     ) -> ToolExecution:
         """Validate and dispatch one registered call without trusting model fields."""
         if call.name not in self._definitions:
             raise ToolRejectedError("unknown_tool")
+        if call.name == "read_project_kickoff":
+            try:
+                arguments = KickoffReviewArguments.model_validate(call.arguments)
+            except ValidationError:
+                raise ToolRejectedError("invalid_tool_arguments") from None
+            result = (
+                reviewer.read(arguments, timeout_seconds=timeout_seconds)
+                if reviewer is not None
+                else KickoffReviewResult(
+                    status="unavailable",
+                    message="Sign in to review your saved kickoffs.",
+                )
+            )
+            return ToolExecution(
+                observation=ToolObservation(
+                    call_id=call.call_id,
+                    tool_name=call.name,
+                    outcome="failed" if result.status == "unavailable" else "succeeded",
+                    result=result.model_dump(mode="json"),
+                ),
+                final_message=result.message,
+                final_status=(
+                    "failed"
+                    if result.status == "unavailable"
+                    else "needs_clarification"
+                    if result.status in {"not_found", "ambiguous"}
+                    else "completed"
+                ),
+            )
         if call.name == "read_calendar_event":
             return self._read_event(
                 call, timeout_seconds=timeout_seconds, session_token=session_token

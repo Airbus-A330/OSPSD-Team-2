@@ -112,6 +112,7 @@ def test_registry_documents_preconditions_effects_and_failures() -> None:
     assert [definition.name for definition in definitions] == [
         "propose_project_kickoff",
         "read_calendar_event",
+        "read_project_kickoff",
     ]
     for definition in definitions:
         assert definition.arguments_schema

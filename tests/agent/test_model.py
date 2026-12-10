@@ -124,6 +124,7 @@ def test_openai_adapter_sends_a_closed_strict_schema_for_every_tool() -> None:
     assert {variant["properties"]["name"]["enum"][0] for variant in variants[1:]} == {
         "propose_project_kickoff",
         "read_calendar_event",
+        "read_project_kickoff",
     }
     _assert_every_object_is_closed_and_required(schema)
     assert send.call_args.kwargs["timeout"] == 4

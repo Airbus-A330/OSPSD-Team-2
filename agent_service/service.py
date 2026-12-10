@@ -26,6 +26,7 @@ from agent_service.contracts import (
 )
 from agent_service.model import ModelClient, ModelClientError, PROMPT_VERSION
 from agent_service.store import RunStore
+from agent_service.review import KickoffReviewer
 from agent_service.tools import ToolRegistry, ToolRejectedError
 from agent_service.approvals import ApprovalApiError, ProposalRegistrar
 
@@ -195,7 +196,14 @@ class AgentService:
             tool_started = self._monotonic()
             try:
                 execution = self._tools.execute(
-                    call, timeout_seconds=remaining, session_token=session_token
+                    call,
+                    timeout_seconds=remaining,
+                    session_token=session_token,
+                    reviewer=KickoffReviewer(
+                        self._store, registrar, owner, conversation_id
+                    )
+                    if owner is not None
+                    else None,
                 )
             except ToolRejectedError as error:
                 observation = ToolObservation(
@@ -237,6 +245,15 @@ class AgentService:
             )
             if boundary_stop is not None:
                 return boundary_stop
+            if execution.final_message is not None:
+                return self._stop(
+                    run_id,
+                    conversation_id,
+                    request,
+                    state,
+                    status=execution.final_status,
+                    message=execution.final_message,
+                )
             if execution.proposal is not None:
                 proposal = execution.proposal
                 if owner is not None:

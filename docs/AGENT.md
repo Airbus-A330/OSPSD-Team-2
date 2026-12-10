@@ -82,6 +82,28 @@ trusted application credentials.
   sanitized structured observations. No provider SDK or credential enters the
   agent process.
 
+### `read_project_kickoff`
+
+For S2 ("What was completed for my Demo Day practice kickoff?"), this read-only
+tool searches the authenticated owner's 20 most recent saved Assistant
+kickoffs by their original project title, or opens an explicit owned run ID
+(including older runs). In the current conversation, it also checks a revised
+title through the approval API. For a renamed kickoff in another conversation,
+use its run ID or original title; this keeps each review to one bounded API
+read. An empty project name reviews the current conversation's kickoff. When
+several records match, it asks for a run ID rather than guessing. Dialogue is
+retained after an approval proposal so immediate follow-ups keep their context.
+
+The tool retrieves the current revision through the authenticated approval API
+and validates its owner and run. It renders the recorded document/card/event
+outcomes and references directly, then ends the run: no second model answer,
+new proposal, provider mutation or replay follows the review. Pending approval
+is not execution; failed, uncertain and unattempted steps remain distinct.
+API failures report unavailable status without substituting proposed values.
+These are durable execution results, **not fresh provider verification**;
+users are told to check unresolved effects directly before retrying. Discovery
+covers Assistant runs, not manually submitted kickoffs or provider-wide search.
+
 ### `propose_project_kickoff`
 
 - **Purpose:** prepare one exact three-vertical kickoff change set.

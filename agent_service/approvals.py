@@ -36,6 +36,7 @@ class ProposalRegistrar(Protocol):
         *,
         timeout_seconds: float | None = None,
         owner: str | None = None,
+        current: bool = False,
     ) -> dict[str, JsonValue]:
         """Read matching-principal execution state without replay."""
 
@@ -147,6 +148,7 @@ class HttpProposalRegistrar:
         *,
         timeout_seconds: float | None = None,
         owner: str | None = None,
+        current: bool = False,
     ) -> dict[str, JsonValue]:
         """Read API-owned execution status without changing it."""
         timeout = self._remaining_timeout(timeout_seconds)
@@ -154,13 +156,19 @@ class HttpProposalRegistrar:
             raise ApprovalApiError("Invalid authoritative proposal ID")
         try:
             response = self._client.get(
-                f"proposals/{proposal_id}", timeout=timeout, follow_redirects=False
+                f"proposals/{proposal_id}",
+                params={"current": "true"} if current else None,
+                timeout=timeout,
+                follow_redirects=False,
             )
             response.raise_for_status()
             record: dict[str, JsonValue] = response.json()
-            if record["id"] != proposal_id or (
-                owner is not None and record.get("owner") != owner
-            ):
+            if (
+                not isinstance(record, dict)
+                or not isinstance(record.get("id"), str)
+                or not re.fullmatch(r"[0-9a-f]{32}", str(record["id"]))
+                or (not current and record["id"] != proposal_id)
+            ) or (owner is not None and record.get("owner") != owner):
                 raise ApprovalApiError("Mismatched proposal")
             return record
         except (httpx.HTTPError, ValueError, KeyError, TypeError):
